@@ -17,7 +17,7 @@ export class AuthController {
     return {
       user: {
         id: user.id,
-        clerkId: user.clerkId,
+        githubId: user.clerkId,
         email: user.email,
         name: user.name,
         avatarUrl: user.avatarUrl,
@@ -34,9 +34,11 @@ export class AuthController {
   @ApiResponse({ status: 200, description: "Auth provider configuration status" })
   async getStatus() {
     return {
-      provider: "clerk",
+      provider: "github",
       status: "ready",
-      configured: Boolean(process.env.CLERK_SECRET_KEY),
+      configured: Boolean(
+        process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET,
+      ),
     };
   }
 }

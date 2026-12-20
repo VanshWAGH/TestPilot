@@ -1,9 +1,6 @@
-import { ClerkProvider } from "@clerk/nextjs";
-import { shadcn } from "@clerk/ui/themes";
 import type { Metadata } from "next";
 import "./globals.css";
 import { cn } from "@/lib/utils";
-
 import { Toaster } from "@/components/ui/toaster";
 
 const interVariable = "--font-sans";
@@ -22,17 +19,8 @@ export default function RootLayout({
   return (
     <html lang="en" className={cn("font-sans", interVariable)}>
       <body className="bg-background text-foreground antialiased min-h-screen">
-        <ClerkProvider
-          appearance={{
-            theme: shadcn,
-            variables: {
-              colorPrimary: "#10b981",
-            },
-          }}
-        >
-          {children}
-          <Toaster richColors position="top-right" />
-        </ClerkProvider>
+        {children}
+        <Toaster richColors position="top-right" />
       </body>
     </html>
   );

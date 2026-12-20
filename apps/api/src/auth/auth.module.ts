@@ -1,5 +1,5 @@
 import { Global, Module } from "@nestjs/common";
-import { ClerkService } from "./clerk.service";
+import { GitHubAuthService } from "./github-auth.service";
 import { AuthGuard } from "./auth.guard";
 import { AuthController } from "./auth.controller";
 import { PrismaModule } from "../prisma/prisma.module";
@@ -8,7 +8,7 @@ import { PrismaModule } from "../prisma/prisma.module";
 @Module({
   imports: [PrismaModule],
   controllers: [AuthController],
-  providers: [ClerkService, AuthGuard],
-  exports: [ClerkService, AuthGuard],
+  providers: [GitHubAuthService, AuthGuard],
+  exports: [GitHubAuthService, AuthGuard],
 })
 export class AuthModule {}
