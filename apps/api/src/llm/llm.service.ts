@@ -22,58 +22,38 @@ export type LlmTaskType =
 
 /**
  * Task-specific free-tier model cascades for OpenRouter.
- * Updated 2026-11-11 — only models currently available as :free on OpenRouter.
+ * Free model availability can change. Structured calls validate each response.
  *
  * Pass 1: Scenario generation — needs strong reasoning + large context
  * Pass 2: Code generation — needs coding ability (Playwright TypeScript)
  * Pass 4: Self-healing — needs large-context DOM analysis
  *
  * Cascade order: best quality first → lighter fallbacks.
- * All entries verified against GET https://openrouter.ai/api/v1/models.
+
  */
 export const TASK_MODEL_REGISTRY: Record<LlmTaskType, string[]> = {
   scenario_generation: [
-    // 1M context, 550B flagship model — best reasoning for QA flow analysis
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    // 1M context, lightning fast
-    "nvidia/nemotron-3.5-lightning:free",
-    // 1M context, reliable fallback
-    "baidu/ernie-5.5-flash-preview:free",
-    // 256K context, strong reasoning
     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-    // Google Gemma 4 31B (when available)
+    "nvidia/nemotron-3.5-lightning:free",
     "google/gemma-4-31b-it:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "openrouter/free",
   ],
   code_generation: [
-    // 1M context, 550B flagship model — tested <1s latency & perfect TypeScript output
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    // 1M context, lightning fast code generation
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     "nvidia/nemotron-3.5-lightning:free",
-    // 1M context fallback
-    "baidu/ernie-5.5-flash-preview:free",
-    // 256K context specialized code model fallback
-    "cohere/north-mini-code:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "openrouter/free",
   ],
   healing: [
-    // Universal free router automatically routes to active free models
-    "openrouter/free",
-    // Fast 1M context model verified on OpenRouter
-    "nvidia/nemotron-3.5-lightning:free",
-    // Large-context DOM analysis 1M+ window
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    // 256K — Nemotron reasoning for diff and selector matching
     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-    // 1M context fallback
-    "baidu/ernie-5.5-flash-preview:free",
+    "openrouter/free",
+    "nvidia/nemotron-3.5-lightning:free",
   ],
   general: [
-    // 1M context flagship
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    // Fast 1M context model
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     "nvidia/nemotron-3.5-lightning:free",
-    // 1M context fallback
-    "baidu/ernie-5.5-flash-preview:free",
-    // Fast 262K context fallback
+    "openrouter/free",
     "liquid/lfm-3-1.7b:free",
   ],
 };
@@ -247,21 +227,24 @@ export class LlmService {
       );
     }
 
+    const execute = async () => {
+      const response = await this.executeWithCascade(params);
+      if (params.expectJson) this.parseStructured(response.content);
+      return response;
+    };
+    if (bypassCache) return execute();
+
     const cacheKey = this.cache.computeKey({
       systemPrompt,
       userPrompt,
       task,
-      model: params.model,
+      model: JSON.stringify(this.resolveModels(params)),
       expectJson: params.expectJson,
     });
 
-    if (!bypassCache) {
-      const cached = this.cache.get(cacheKey);
-      if (cached) return cached;
-    }
 
     // Use in-flight deduplication
-    return this.cache.getOrExecute(cacheKey, () => this.executeWithCascade(params));
+    return this.cache.getOrExecute(cacheKey, execute);
   }
 
   // ─── Cascade Execution with Circuit Breakers & Backoff ─────────────────────
@@ -491,9 +474,28 @@ export class LlmService {
   // ─── Structured JSON call ───────────────────────────────────────────────────
 
   async callStructured<T>(params: LlmCallParams): Promise<T> {
-    const response = await this.callLlm({ ...params, expectJson: true });
+    const models = this.resolveModels(params);
+    const deadline = Date.now() + (params.timeoutMs ?? 45000);
+    let lastError: unknown;
+    for (const model of models) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 500) break;
+      try {
+        const response = await this.callLlm({
+          ...params, models: [model], expectJson: true, timeoutMs: remaining,
+        });
+        return this.parseStructured<T>(response.content);
+      } catch (error) {
+        lastError = error;
+        this.logger.warn(`Structured response failed for ${model}; trying the next available model.`);
+      }
+    }
+    if (lastError instanceof Error) throw lastError;
+    throw new InternalServerErrorException("No model returned a valid structured response before the deadline.");
+  }
 
-    let raw = (response.content || "").trim();
+  private parseStructured<T>(content: string): T {
+    let raw = (content || "").trim();
 
     // 1. Strip markdown code fences if wrapped (e.g. ```json ... ```)
     if (raw.startsWith("```")) {
@@ -535,7 +537,7 @@ export class LlmService {
       }
 
       this.logger.error(
-        `LLM returned non-JSON content: ${raw.slice(0, 500)}`,
+        "LLM returned non-JSON content.",
       );
       throw new InternalServerErrorException(
         "LLM did not return valid JSON despite json_object response format.",

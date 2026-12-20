@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   FolderGit2,
   Sliders,
@@ -36,14 +36,39 @@ interface SettingsDashboardProps {
   initialProjects: Array<{ id: string; name: string; baseUrl: string }>;
 }
 
+const sections: Record<string, { label: string; description: string }> = {
+  github: { label: "GitHub", description: "Manage repository connections for your projects." },
+  llm: { label: "AI providers", description: "Manage the models used for test generation." },
+  environments: { label: "Environments", description: "Manage application environments and their settings." },
+  notifications: { label: "Notifications", description: "Choose how your team receives updates." },
+  team: { label: "Team members", description: "Manage workspace membership." },
+  security: { label: "Security", description: "View workspace controls." },
+  audit: { label: "Audit trail", description: "Review workspace activity." },
+  observability: { label: "Observability", description: "Review service availability and activity." },
+  preferences: { label: "Automation", description: "Review automation preferences." },
+};
+
 export function SettingsDashboard({ initialProjects }: SettingsDashboardProps) {
   const [activeTab, setActiveTab] = useState<string>("github");
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
     initialProjects[0]?.id || "",
   );
 
+  useEffect(() => {
+    const section = new URLSearchParams(window.location.search).get("section");
+    if (section && Object.hasOwn(sections, section)) setActiveTab(section);
+  }, []);
+
+  function changeSection(section: string) {
+    if (!Object.hasOwn(sections, section)) return;
+    setActiveTab(section);
+    const url = new URL(window.location.href);
+    url.searchParams.set("section", section);
+    window.history.replaceState(window.history.state, "", url);
+  }
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="settings-workspace space-y-6 max-w-7xl mx-auto">
       {/* ─── Header & Project Selector ────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -52,9 +77,7 @@ export function SettingsDashboard({ initialProjects }: SettingsDashboardProps) {
               <Settings className="w-6 h-6 text-primary" />
               Settings &amp; Integrations
             </h1>
-            <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary text-xs">
-              Phase 6 Ready
-            </Badge>
+
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
             Configure GitHub App, LLM provider API keys, environments, notification preferences, and team access.
@@ -66,7 +89,7 @@ export function SettingsDashboard({ initialProjects }: SettingsDashboardProps) {
             <span className="text-xs text-muted-foreground font-medium shrink-0">Active Project:</span>
             <Select value={selectedProjectId} onValueChange={(val) => setSelectedProjectId(val || "")}>
               <SelectTrigger className="w-full sm:w-[220px] text-xs">
-                <SelectValue placeholder="Select Project" />
+                <SelectValue>{initialProjects.find(p => p.id === selectedProjectId)?.name ?? "Select project"}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {initialProjects.map((p) => (
@@ -81,8 +104,13 @@ export function SettingsDashboard({ initialProjects }: SettingsDashboardProps) {
       </div>
 
       {/* ─── Tabs Navigation ─────────────────────────────────────────────────── */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="bg-card border border-border p-1 h-10 w-full sm:w-auto overflow-x-auto justify-start">
+      <Tabs value={activeTab} onValueChange={changeSection} orientation="vertical" className="settings-tabs">
+        <label className="settings-mobile-select">Settings section
+          <select value={activeTab} onChange={event => changeSection(event.target.value)}>
+            {Object.entries(sections).map(([value, section]) => <option key={value} value={value}>{section.label}</option>)}
+          </select>
+        </label>
+        <TabsList aria-label="Settings sections" className="settings-navigation">
           <TabsTrigger
             value="github"
             className="text-xs px-3.5 h-8 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground gap-1.5"
@@ -158,46 +186,55 @@ export function SettingsDashboard({ initialProjects }: SettingsDashboardProps) {
 
         {/* ─── Tab 1: GitHub App & Repositories ───────────────────────────────── */}
         <TabsContent value="github" className="space-y-6">
+          <div className="settings-section-heading"><h2>{sections.github.label}</h2><p>{sections.github.description}</p></div>
           <GitHubSettingsCard projects={initialProjects} />
         </TabsContent>
 
         {/* ─── Tab 2: LLM & API Keys (Task 6.4) ───────────────────────────────── */}
         <TabsContent value="llm" className="space-y-6">
+          <div className="settings-section-heading"><h2>{sections.llm.label}</h2><p>{sections.llm.description}</p></div>
           <LlmSettingsCard projectId={selectedProjectId} />
         </TabsContent>
 
         {/* ─── Tab 3: Environments & Secrets (Task 6.4) ───────────────────────── */}
         <TabsContent value="environments" className="space-y-6">
+          <div className="settings-section-heading"><h2>{sections.environments.label}</h2><p>{sections.environments.description}</p></div>
           <EnvironmentsSettingsCard projectId={selectedProjectId} />
         </TabsContent>
 
         {/* ─── Tab 4: Notifications (Task 6.3 & 6.4) ─────────────────────────── */}
         <TabsContent value="notifications" className="space-y-6">
+          <div className="settings-section-heading"><h2>{sections.notifications.label}</h2><p>{sections.notifications.description}</p></div>
           <NotificationSettingsCard projectId={selectedProjectId} />
         </TabsContent>
 
         {/* ─── Tab 5: Team Members (Task 6.4) ─────────────────────────────────── */}
         <TabsContent value="team" className="space-y-6">
+          <div className="settings-section-heading"><h2>{sections.team.label}</h2><p>{sections.team.description}</p></div>
           <TeamSettingsCard projectId={selectedProjectId} />
         </TabsContent>
 
         {/* ─── Tab 6: Security Hardening (Task 6.5) ───────────────────────────── */}
         <TabsContent value="security" className="space-y-6">
+          <div className="settings-section-heading"><h2>{sections.security.label}</h2><p>{sections.security.description}</p></div>
           <SecurityChecklistCard projectId={selectedProjectId} />
         </TabsContent>
 
         {/* ─── Tab 7: Audit Trail (Task 6.6) ──────────────────────────────────── */}
         <TabsContent value="audit" className="space-y-6">
+          <div className="settings-section-heading"><h2>{sections.audit.label}</h2><p>{sections.audit.description}</p></div>
           <AuditLogViewer projectId={selectedProjectId} />
         </TabsContent>
 
         {/* ─── Tab 8: Observability & Resilience (Tasks 6.7 & 6.8) ────────────── */}
         <TabsContent value="observability" className="space-y-6">
+          <div className="settings-section-heading"><h2>{sections.observability.label}</h2><p>{sections.observability.description}</p></div>
           <ObservabilityResilienceCard />
         </TabsContent>
 
         {/* ─── Tab 9: Automation Preferences ─────────────────────────────────── */}
         <TabsContent value="preferences" className="space-y-6">
+          <div className="settings-section-heading"><h2>{sections.preferences.label}</h2><p>{sections.preferences.description}</p></div>
           <Card className="bg-card/60 backdrop-blur-md border-border">
             <CardHeader>
               <CardTitle className="text-base">Self-Healing Modes</CardTitle>

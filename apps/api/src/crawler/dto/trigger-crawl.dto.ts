@@ -40,7 +40,7 @@ export class TriggerCrawlDto {
   @IsOptional()
   @IsInt()
   @Min(1)
-  @Max(100)
+  @Max(500)
   maxPages?: number = 30;
 
   @ApiPropertyOptional({

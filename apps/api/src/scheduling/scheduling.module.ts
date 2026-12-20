@@ -1,3 +1,7 @@
+import { ScheduledWorkService } from "./scheduled-work.service";
+import { RunsModule } from "../runs/runs.module";
+import { CrawlerModule } from "../crawler/crawler.module";
+import { BaselinesModule } from "../baselines/baselines.module";
 import { Module } from "@nestjs/common";
 import { BullModule } from "@nestjs/bullmq";
 import { PrismaModule } from "../prisma/prisma.module";
@@ -13,6 +17,7 @@ import { OrphanCleanupService } from "./orphan-cleanup.service";
 @Module({
   imports: [
     PrismaModule,
+    RunsModule, CrawlerModule, BaselinesModule,
     AuthModule,
     AuditModule,
     NotificationsModule,
@@ -22,7 +27,7 @@ import { OrphanCleanupService } from "./orphan-cleanup.service";
     ),
   ],
   controllers: [SchedulingController],
-  providers: [SchedulingService, SchedulingProcessor, OrphanCleanupService],
+  providers: [ScheduledWorkService, SchedulingService, SchedulingProcessor, OrphanCleanupService],
   exports: [SchedulingService, OrphanCleanupService],
 })
 export class SchedulingModule {}

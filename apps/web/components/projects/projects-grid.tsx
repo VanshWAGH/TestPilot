@@ -40,9 +40,10 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
 
 interface ProjectsGridProps {
   projects: ProjectCardData[];
+  onChange?: () => void;
 }
 
-export function ProjectsGrid({ projects }: ProjectsGridProps) {
+export function ProjectsGrid({ projects, onChange }: ProjectsGridProps) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterTab>("all");
   const [sort, setSort] = useState<SortKey>("name");
@@ -130,7 +131,7 @@ export function ProjectsGrid({ projects }: ProjectsGridProps) {
       </div>
 
       {/* Filter tabs */}
-      <div className="flex items-center gap-1 p-1 rounded-lg bg-secondary/30 border border-border/60 w-fit">
+      <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-secondary/30 border border-border/60 w-fit max-w-full">
         {FILTER_TABS.map((tab) => {
           const count =
             tab.key === "all"
@@ -182,7 +183,7 @@ export function ProjectsGrid({ projects }: ProjectsGridProps) {
       {/* Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {filtered.map((project) => (
-          <ProjectCard key={project.id} project={project} />
+          <ProjectCard key={project.id} project={project} onChange={onChange} />
         ))}
 
         {/* Add-new card — always last */}

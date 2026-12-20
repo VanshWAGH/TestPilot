@@ -40,6 +40,8 @@ describe("LlmService", () => {
 
   beforeEach(async () => {
     process.env = { ...OLD_ENV, OPENROUTER_API_KEY: "test-key-abc123" };
+    delete process.env.LLM_MODEL;
+    delete process.env.OPENROUTER_API_KEYS;
     mockFetch.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
@@ -191,6 +193,18 @@ describe("LlmService", () => {
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
+    it("isolates cached responses by requested model and honors bypass", async () => {
+      mockFetch.mockImplementationOnce(() => makeOkResponse("First"))
+        .mockImplementationOnce(() => makeOkResponse("Second"))
+        .mockImplementationOnce(() => makeOkResponse("Fresh"));
+      const input = { systemPrompt: "cache-model-system", userPrompt: "cache-model-user" };
+      expect((await service.callLlm({ ...input, models: ["model-a"] })).content).toBe("First");
+      expect((await service.callLlm({ ...input, models: ["model-b"] })).content).toBe("Second");
+      expect((await service.callLlm({ ...input, models: ["model-a"], bypassCache: true })).content).toBe("Fresh");
+      expect((await service.callLlm({ ...input, models: ["model-a"] })).content).toBe("First");
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+
     it("records failure into Dead Letter Queue when all models in cascade fail", async () => {
       mockFetch.mockImplementation(() => makeErrorResponse(500, "all down"));
 
@@ -265,6 +279,17 @@ describe("LlmService", () => {
       expect(result.scenarios[0].title).toBe("Login test");
     });
 
+    it("falls back when a model returns malformed JSON", async () => {
+      mockFetch.mockReturnValueOnce(makeOkResponse("not json"))
+        .mockReturnValueOnce(makeOkResponse('{"scenarios":[{"title":"Product list"}]}'));
+      const result = await service.callStructured<{ scenarios: { title: string }[] }>({
+        models: ["first", "second"], systemPrompt: "structured fallback", userPrompt: "sample",
+        maxRetriesPerModel: 0,
+      });
+      expect(result.scenarios[0].title).toBe("Product list");
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
     it("throws when LLM returns non-JSON content", async () => {
       mockFetch.mockReturnValueOnce(makeOkResponse("not json at all"));
 
@@ -272,6 +297,7 @@ describe("LlmService", () => {
         service.callStructured({
           systemPrompt: "s",
           userPrompt: "u",
+          models: ["only-model"], maxRetriesPerModel: 0,
           expectJson: true,
         }),
       ).rejects.toThrow(InternalServerErrorException);

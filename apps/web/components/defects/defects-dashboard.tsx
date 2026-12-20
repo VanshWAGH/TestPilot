@@ -181,7 +181,7 @@ export function DefectsDashboard({ initialProjects = [] }: DefectsDashboardProps
   };
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -192,9 +192,7 @@ export function DefectsDashboard({ initialProjects = [] }: DefectsDashboardProps
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
                 Defect Tracking & Lifecycle
-                <Badge variant="outline" className="text-[10px] text-primary border-primary/30 uppercase">
-                  Phase 5
-                </Badge>
+
               </h1>
               <p className="text-xs text-muted-foreground">
                 Track auto-filed product bugs, linked Playwright tests, severity ratings, and automated QA verification.

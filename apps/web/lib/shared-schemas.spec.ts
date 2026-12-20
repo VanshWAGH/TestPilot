@@ -15,6 +15,7 @@ describe("Shared Schemas in Next.js @testpilot/web", () => {
       githubTestRepo: "org/repo",
       githubDefectRepo: "org/repo",
       defaultEnvironment: "staging",
+      maxPages: 30,
       crawlDepth: 2,
       testTypes: ["smoke", "functional"],
       defectSystem: "github_issues",

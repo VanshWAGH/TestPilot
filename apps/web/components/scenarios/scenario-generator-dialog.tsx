@@ -23,6 +23,7 @@ import {
 interface ScenarioGeneratorDialogProps {
   projectId: string;
   projectName: string;
+  defaultTypes?: string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onGenerated: () => void;
@@ -35,22 +36,21 @@ const AVAILABLE_TEST_TYPES = [
   { id: "navigation", label: "Navigation", desc: "Links, headers, breadcrumbs, routing" },
   { id: "accessibility", label: "Accessibility", desc: "ARIA tags, focus management, keyboard nav" },
   { id: "visual", label: "Visual", desc: "Layout presence and component visibility" },
+  { id: "api", label: "API", desc: "Application response contracts" },
 ];
 
 export function ScenarioGeneratorDialog({
   projectId,
   projectName,
+  defaultTypes,
   open,
   onOpenChange,
   onGenerated,
 }: ScenarioGeneratorDialogProps) {
   const [maxScenarios, setMaxScenarios] = useState(5);
-  const [selectedTypes, setSelectedTypes] = useState<string[]>([
-    "smoke",
-    "functional",
-    "form_validation",
-    "navigation",
-  ]);
+  const [selectedTypes, setSelectedTypes] = useState<string[]>(
+    defaultTypes?.length ? defaultTypes : ["smoke", "functional"]
+  );
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successCount, setSuccessCount] = useState<number | null>(null);

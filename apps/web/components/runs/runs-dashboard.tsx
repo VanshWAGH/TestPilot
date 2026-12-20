@@ -68,11 +68,12 @@ const TRIGGER_LABELS: Record<string, string> = {
 
 interface RunsDashboardProps {
   initialProjects: ProjectOption[];
+  openTrigger?: boolean;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export function RunsDashboard({ initialProjects }: RunsDashboardProps) {
+export function RunsDashboard({ initialProjects, openTrigger = false }: RunsDashboardProps) {
   const router = useRouter();
 
   const [projects] = useState<ProjectOption[]>(initialProjects);
@@ -83,7 +84,7 @@ export function RunsDashboard({ initialProjects }: RunsDashboardProps) {
   const [runs, setRuns] = useState<RunListItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [showTriggerDialog, setShowTriggerDialog] = useState(false);
+  const [showTriggerDialog, setShowTriggerDialog] = useState(openTrigger);
 
   // ─── WebSocket auto-refresh (Task 3.13) ────────────────────────────────────
   useRunSocket({
@@ -104,8 +105,8 @@ export function RunsDashboard({ initialProjects }: RunsDashboardProps) {
       );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const list = Array.isArray(data) ? data : data.data ?? [];
-      setRuns(list);
+      const list = Array.isArray(data) ? data : data.runs ?? data.data ?? [];
+      setRuns(list.map((run: RunListItem & { total?: number; passed?: number; failed?: number; flaky?: number }) => ({ ...run, totalTests: run.totalTests ?? run.total, passedCount: run.passedCount ?? run.passed, failedCount: run.failedCount ?? run.failed, flakyCount: run.flakyCount ?? run.flaky })));
     } catch {
       setRuns([]);
     } finally {
@@ -162,13 +163,7 @@ export function RunsDashboard({ initialProjects }: RunsDashboardProps) {
             <h1 className="text-3xl font-bold tracking-tight text-foreground">
               Test Runs
             </h1>
-            <Badge
-              variant="outline"
-              className="border-primary/40 bg-primary/10 text-primary"
-            >
-              <PlayCircle className="w-3 h-3 mr-1" />
-              Phase 3
-            </Badge>
+
           </div>
           <p className="text-sm text-muted-foreground mt-1">
             Trigger runs, track results, and analyse pass/fail trends across
@@ -304,10 +299,10 @@ export function RunsDashboard({ initialProjects }: RunsDashboardProps) {
       )}
 
       {/* ─── Filter Bar ──────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 p-3 bg-card/40 border border-border/80 rounded-xl backdrop-blur-sm">
+      <div className="flex flex-wrap items-center gap-2 p-3 bg-card/40 border border-border/80 rounded-xl backdrop-blur-sm">
         <Filter className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
         <span className="text-xs text-muted-foreground font-medium mr-1">Status:</span>
-        <div className="flex items-center rounded-lg bg-secondary/50 p-0.5 border border-border/60">
+        <div className="flex flex-wrap items-center rounded-lg bg-secondary/50 p-0.5 border border-border/60">
           {["all", "queued", "in_progress", "passed", "failed", "cancelled"].map((s) => (
             <button
               key={s}
@@ -479,4 +474,3 @@ export function RunsDashboard({ initialProjects }: RunsDashboardProps) {
     </div>
   );
 }
-

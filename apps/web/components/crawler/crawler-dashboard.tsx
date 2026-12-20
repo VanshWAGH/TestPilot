@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import Link from "next/link";
 import { io, Socket } from "socket.io-client";
 import {
   Compass,
@@ -106,6 +107,8 @@ interface PageEvent {
 }
 
 interface ProjectOption {
+  crawlDepth?: number;
+  maxPages?: number;
   id: string;
   name: string;
   baseUrl: string;
@@ -381,8 +384,8 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          maxDepth: 2,
-          maxPages: 30,
+          maxDepth: projects.find((p) => p.id === selectedProjectId)?.crawlDepth ?? 2,
+          maxPages: projects.find((p) => p.id === selectedProjectId)?.maxPages ?? 30,
           runAsync: false,
           incremental: isIncremental,
         }),
@@ -405,7 +408,7 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
     } finally {
       setIsStarting(false);
     }
-  }, [selectedProjectId, isIncremental]);
+  }, [selectedProjectId, isIncremental, projects]);
 
   // Inspect page details
   const handleInspectPage = async (pageId: string) => {
@@ -529,6 +532,12 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
           </Button>
         </div>
       </div>
+
+      {status === "completed" && selectedProjectId && <div className="wizard-note">
+        <Layers size={18} />
+        <span className="flex-1">Discovery is complete. Continue to scenarios to generate and review test flows.</span>
+        <Link className="font-semibold text-primary" href={`/scenarios?projectId=${selectedProjectId}`}>Open scenarios</Link>
+      </div>}
 
       {/* Target URL indicator */}
       {currentProject && (

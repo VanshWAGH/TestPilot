@@ -104,6 +104,9 @@ export class ProjectsService {
         workspaceId,
         name: input.name,
         baseUrl: input.baseUrl,
+        maxPages: input.maxPages ?? 30,
+        crawlDepth: input.crawlDepth ?? 2,
+        testTypes: input.testTypes ?? ["smoke", "functional"],
         githubTestRepo: input.githubTestRepo ?? null,
         githubDefectRepo: input.githubDefectRepo ?? null,
         autoHealMode: input.autoHealMode ?? "suggest",
@@ -159,7 +162,7 @@ export class ProjectsService {
     };
 
     const orderBy: Prisma.ProjectOrderByWithRelationInput = {
-      [sortBy in ["name", "createdAt", "updatedAt"] ? sortBy : "createdAt"]: sortOrder,
+      [["name", "createdAt", "updatedAt"].includes(sortBy) ? sortBy : "createdAt"]: sortOrder,
     };
 
     const [projects, total] = await Promise.all([
@@ -172,6 +175,8 @@ export class ProjectsService {
           environments: {
             include: { credentials: true },
           },
+          crawlJobs: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+          testRuns: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true, status: true, passed: true, failed: true } },
           _count: {
             select: {
               pages: true,
@@ -223,8 +228,11 @@ export class ProjectsService {
     const updated = await this.prisma.project.update({
       where: { id },
       data: {
+        ...(input.maxPages !== undefined && { maxPages: input.maxPages }),
+        ...(input.crawlDepth !== undefined && { crawlDepth: input.crawlDepth }),
+        ...(input.testTypes !== undefined && { testTypes: input.testTypes }),
         ...(input.name !== undefined && { name: input.name }),
-        ...(input.baseUrl !== undefined && { baseUrl: input.baseUrl }),
+        ...(input.baseUrl !== undefined && { baseUrl: input.baseUrl, environments: { updateMany: { where: { isDefault: true }, data: { baseUrl: input.baseUrl } } } }),
         ...(input.githubTestRepo !== undefined && {
           githubTestRepo: input.githubTestRepo,
         }),
@@ -271,8 +279,9 @@ export class ProjectsService {
       baseUrl: project.baseUrl,
       defaultEnvironment:
         project.environments?.find((e: any) => e.isDefault)?.name ?? "staging",
-      crawlDepth: 2, // default; will be configurable once CrawlJob is in scope
-      testTypes: ["smoke", "functional"] as string[],
+      maxPages: project.maxPages ?? 30,
+      crawlDepth: project.crawlDepth ?? 2,
+      testTypes: project.testTypes ?? ["smoke", "functional"],
       githubTestRepo: project.githubTestRepo ?? "",
       githubDefectRepo: project.githubDefectRepo ?? "",
       defectSystem: project.defectSystem,
@@ -302,6 +311,8 @@ export class ProjectsService {
       include: {
         environments: true;
         _count: { select: { pages: true; scenarios: true } };
+        crawlJobs: { select: { createdAt: true } };
+        testRuns: { select: { createdAt: true; status: true; passed: true; failed: true } };
       };
     }>,
   ) {
@@ -310,7 +321,9 @@ export class ProjectsService {
       ...base,
       pageCount: project._count.pages,
       testCount: project._count.scenarios,
-      healthScore: 100, // computed by analytics in a later phase
+      lastCrawlAt: project.crawlJobs[0]?.createdAt.toISOString() ?? null,
+      lastRunAt: project.testRuns[0]?.createdAt.toISOString() ?? null,
+      healthScore: project.testRuns[0] && (project.testRuns[0].passed + project.testRuns[0].failed > 0) ? Math.round(100 * project.testRuns[0].passed / (project.testRuns[0].passed + project.testRuns[0].failed)) : 0,
     };
   }
 }

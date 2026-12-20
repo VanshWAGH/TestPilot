@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "max_pages" INTEGER NOT NULL DEFAULT 30, ADD COLUMN "crawl_depth" INTEGER NOT NULL DEFAULT 2, ADD COLUMN "test_types" TEXT[] NOT NULL DEFAULT ARRAY['smoke', 'functional']::TEXT[];

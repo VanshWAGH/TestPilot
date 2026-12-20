@@ -1,3 +1,4 @@
+import { ScheduledWorkService } from "./scheduled-work.service";
 import { Processor, WorkerHost, InjectQueue } from "@nestjs/bullmq";
 import { Logger, Optional } from "@nestjs/common";
 import { Job, Queue } from "bullmq";
@@ -26,6 +27,7 @@ export class SchedulingProcessor extends WorkerHost {
     @Optional() private readonly metricsService?: MetricsService,
     @Optional() private readonly telemetryService?: TelemetryService,
     @Optional() private readonly orphanCleanupService?: OrphanCleanupService,
+    private readonly scheduledWork?: ScheduledWorkService,
   ) {
     super();
   }
@@ -45,18 +47,18 @@ export class SchedulingProcessor extends WorkerHost {
 
         switch (jobType) {
           case "nightly_regression":
-            result = await this.runNightlyRegression(
+            result = await this.work().nightlyRegression(
               projectId,
               environmentId ?? undefined,
             );
             break;
 
           case "daily_crawl_refresh":
-            result = await this.runDailyCrawlRefresh(projectId);
+            result = await this.work().dailyCrawl(projectId);
             break;
 
           case "weekly_baseline_refresh":
-            result = await this.runWeeklyBaselineRefresh(projectId);
+            result = await this.work().weeklyBaselines(projectId);
             break;
 
           case "weekly_orphan_cleanup":
@@ -64,7 +66,7 @@ export class SchedulingProcessor extends WorkerHost {
             break;
 
           case "nightly_flakiness_analysis":
-            result = await this.runNightlyFlakinessAnalysis(projectId);
+            result = await this.work().nightlyFlakiness(projectId);
             break;
 
           default:
@@ -137,42 +139,9 @@ export class SchedulingProcessor extends WorkerHost {
 
   // ─── Job handlers ───────────────────────────────────────────────────────
 
-  private async runNightlyRegression(
-    projectId: string,
-    environmentId?: string,
-  ): Promise<any> {
-    this.logger.log(
-      `Nightly regression triggered for project ${projectId} (env: ${environmentId ?? "default"})`,
-    );
-    return {
-      status: "triggered",
-      jobType: "nightly_regression",
-      projectId,
-      environmentId,
-      triggeredAt: new Date().toISOString(),
-    };
-  }
-
-  private async runDailyCrawlRefresh(projectId: string): Promise<any> {
-    this.logger.log(`Daily crawl refresh triggered for project ${projectId}`);
-    return {
-      status: "triggered",
-      jobType: "daily_crawl_refresh",
-      projectId,
-      triggeredAt: new Date().toISOString(),
-    };
-  }
-
-  private async runWeeklyBaselineRefresh(projectId: string): Promise<any> {
-    this.logger.log(
-      `Weekly baseline refresh triggered for project ${projectId}`,
-    );
-    return {
-      status: "triggered",
-      jobType: "weekly_baseline_refresh",
-      projectId,
-      triggeredAt: new Date().toISOString(),
-    };
+  private work(): ScheduledWorkService {
+    if (!this.scheduledWork) throw new Error("Scheduled work service is unavailable");
+    return this.scheduledWork;
   }
 
   private async runWeeklyOrphanCleanup(projectId: string): Promise<any> {
@@ -202,15 +171,4 @@ export class SchedulingProcessor extends WorkerHost {
     };
   }
 
-  private async runNightlyFlakinessAnalysis(projectId: string): Promise<any> {
-    this.logger.log(
-      `Nightly flakiness analysis triggered for project ${projectId}`,
-    );
-    return {
-      status: "triggered",
-      jobType: "nightly_flakiness_analysis",
-      projectId,
-      triggeredAt: new Date().toISOString(),
-    };
-  }
 }

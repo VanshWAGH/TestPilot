@@ -4,13 +4,19 @@ import { SchedulingProcessor } from "./scheduling.processor";
 describe("SchedulingProcessor", () => {
   let processor: SchedulingProcessor;
   let mockSchedulingService: any;
+  const scheduledWork: any = {
+    nightlyRegression: vi.fn(async (projectId, environmentId) => ({ status: "triggered", jobType: "nightly_regression", projectId, environmentId })),
+    dailyCrawl: vi.fn(async (projectId) => ({ status: "triggered", jobType: "daily_crawl_refresh", projectId })),
+    weeklyBaselines: vi.fn(async (projectId) => ({ status: "triggered", jobType: "weekly_baseline_refresh", projectId })),
+    nightlyFlakiness: vi.fn(async (projectId) => ({ status: "triggered", jobType: "nightly_flakiness_analysis", projectId })),
+  };
 
   beforeEach(() => {
     mockSchedulingService = {
       markLastRun: vi.fn().mockResolvedValue(undefined),
     };
 
-    processor = new SchedulingProcessor(mockSchedulingService);
+    processor = new SchedulingProcessor(mockSchedulingService, undefined, undefined, undefined, undefined, scheduledWork);
   });
 
   it("should process nightly_regression job and record lastRunAt", async () => {
@@ -134,6 +140,7 @@ describe("SchedulingProcessor", () => {
     const dlqAwareProcessor = new SchedulingProcessor(
       failingSchedulingService,
       mockDlqQueue,
+      undefined, undefined, undefined, scheduledWork,
     );
 
     const mockJob: any = {
