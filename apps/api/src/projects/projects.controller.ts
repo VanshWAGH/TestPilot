@@ -13,6 +13,7 @@ import {
 } from "@nestjs/common";
 import {
   ApiTags,
+  ApiBody,
   ApiOperation,
   ApiResponse,
   ApiBearerAuth,
@@ -27,11 +28,14 @@ import {
   CreateProjectSchema,
   UpdateProjectSchema,
   PaginationQuerySchema,
+  type CreateProjectInput,
+  type UpdateProjectInput,
+  type PaginationQuery,
 } from "@testpilot/shared";
 import {
   CreateProjectDto,
   UpdateProjectDto,
-  ProjectListQueryDto,
+
   ProjectResponseDto,
   ProjectListItemDto,
   PaginatedProjectsDto,
@@ -47,6 +51,7 @@ export class ProjectsController {
   // ─── POST /projects ──────────────────────────────────────────────────────────
 
   @Post()
+  @ApiBody({ type: CreateProjectDto })
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: "Create a new project",
@@ -61,7 +66,7 @@ export class ProjectsController {
   @ApiResponse({ status: 400, description: "Validation error" })
   @ApiResponse({ status: 401, description: "Unauthorized" })
   async create(
-    @Body(new ZodValidationPipe(CreateProjectSchema)) body: CreateProjectDto,
+    @Body(new ZodValidationPipe(CreateProjectSchema)) body: CreateProjectInput,
     @CurrentUser() user: any,
   ) {
     return this.projectsService.create(body as any, user);
@@ -103,7 +108,7 @@ export class ProjectsController {
   })
   @ApiResponse({ status: 401, description: "Unauthorized" })
   async findAll(
-    @Query(new ZodValidationPipe(PaginationQuerySchema)) query: ProjectListQueryDto,
+    @Query(new ZodValidationPipe(PaginationQuerySchema)) query: PaginationQuery,
     @CurrentUser() user: any,
   ) {
     return this.projectsService.findAll(user, query as any);
@@ -132,6 +137,7 @@ export class ProjectsController {
   // ─── PUT /projects/:id ───────────────────────────────────────────────────────
 
   @Put(":id")
+  @ApiBody({ type: UpdateProjectDto })
   @ApiOperation({
     summary: "Update a project",
     description:
@@ -149,7 +155,7 @@ export class ProjectsController {
   @ApiResponse({ status: 404, description: "Project not found" })
   async update(
     @Param("id") id: string,
-    @Body(new ZodValidationPipe(UpdateProjectSchema)) body: UpdateProjectDto,
+    @Body(new ZodValidationPipe(UpdateProjectSchema)) body: UpdateProjectInput,
     @CurrentUser() user: any,
   ) {
     return this.projectsService.update(id, body as any, user);
