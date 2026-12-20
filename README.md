@@ -56,7 +56,7 @@ cp .env.example .env
 ```bash
 pnpm install
 pnpm db:generate
-pnpm --filter @testpilot/db db:push
+pnpm --filter @testpilot/db db:deploy
 pnpm dev
 ```
 
@@ -65,6 +65,14 @@ pnpm dev
 - **Swagger API Docs:** `http://localhost:4000/api/docs`
 - **BullBoard Queue UI:** `http://localhost:4000/admin/queues`
 - **Prometheus Metrics:** `http://localhost:4000/api/v1/metrics`
+
+## Workspace behavior
+
+The overview loads project counts, recent runs and open defects from the API. Project cards support editing, deletion and opening the run dialog. Crawl depth, page limits and test types are saved with each project.
+
+Apply pending database migrations before starting an updated API with `pnpm --filter @testpilot/db db:deploy`. Scheduled regression runs require a connected test repository and its regression workflow. Scheduled crawls use the saved project limits. Weekly baseline refresh promotes the latest recorded snapshots for the project.
+
+External integrations require their respective service accounts and a running PostgreSQL and Redis instance. Use the deployment guide for environment configuration.
 
 ## Testing & Verification
 

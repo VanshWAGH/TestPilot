@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ProjectActions } from "./project-actions";
 import {
   ExternalLink,
   Compass,
@@ -46,6 +47,7 @@ export interface ProjectCardData {
 
 interface ProjectCardProps {
   project: ProjectCardData;
+  onChange?: () => void;
 }
 
 function formatRelativeDate(iso: string | null): string {
@@ -124,7 +126,7 @@ function HealBadge({ mode }: { mode: string }) {
   );
 }
 
-export function ProjectCard({ project }: ProjectCardProps) {
+export function ProjectCard({ project, onChange }: ProjectCardProps) {
   const initials = project.name
     .split(/\s+/)
     .slice(0, 2)
@@ -160,34 +162,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
             </div>
           </div>
 
-          {/* Kebab menu */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              className="text-muted-foreground hover:text-foreground hover:bg-muted shrink-0 opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center justify-center h-7 w-7 rounded-md"
-              id={`project-menu-${project.id}`}
-              aria-label="Project actions"
-            >
-              <MoreHorizontal className="w-4 h-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="bottom" className="w-44">
-              <DropdownMenuItem id={`edit-project-${project.id}`}>
-                <Pencil className="w-3.5 h-3.5 mr-2" />
-                Edit project
-              </DropdownMenuItem>
-              <DropdownMenuItem id={`run-project-${project.id}`}>
-                <Play className="w-3.5 h-3.5 mr-2" />
-                Run test suite
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                id={`delete-project-${project.id}`}
-                className="text-destructive focus:text-destructive"
-              >
-                <Trash2 className="w-3.5 h-3.5 mr-2" />
-                Delete project
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ProjectActions project={project} onChange={onChange} />
         </div>
 
         {/* Badges row */}
@@ -268,10 +243,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
               Scenarios
             </Button>
           </Link>
-          <Button size="sm" className="gap-1.5 text-xs shadow-sm shadow-primary/20" id={`run-btn-${project.id}`}>
-            <Play className="w-3.5 h-3.5" />
-            Run
-          </Button>
+          <Link href={`/runs?projectId=${project.id}&action=run`}><Button size="sm" className="gap-1.5 text-xs"><Play className="w-3.5 h-3.5" /> Run</Button></Link>
         </div>
       </CardContent>
     </Card>

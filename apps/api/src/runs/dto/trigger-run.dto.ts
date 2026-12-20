@@ -3,7 +3,7 @@ import {
   IsOptional,
   IsString,
   IsArray,
-  IsEnum,
+  IsIn,
 } from "class-validator";
 
 export class TriggerRunDto {
@@ -36,7 +36,7 @@ export class TriggerRunDto {
     default: "chromium",
   })
   @IsOptional()
-  @IsEnum(["chromium", "firefox", "webkit", "all"])
+  @IsIn(["chromium", "firefox", "webkit", "all"])
   browser?: string;
 
   @ApiPropertyOptional({
@@ -53,7 +53,7 @@ export class TriggerRunDto {
     default: "manual",
   })
   @IsOptional()
-  @IsEnum(["manual", "schedule", "webhook", "healing_ci"])
+  @IsIn(["manual", "schedule", "webhook", "healing_ci"])
   triggerType?: string;
 }
 

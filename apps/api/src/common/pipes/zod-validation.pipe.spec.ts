@@ -16,6 +16,7 @@ describe("ZodValidationPipe with @testpilot/shared schemas", () => {
       githubTestRepo: "testpilot/tests",
       githubDefectRepo: "testpilot/defects",
       defaultEnvironment: "staging",
+      maxPages: 30,
       crawlDepth: 2,
       testTypes: ["smoke", "functional"],
       defectSystem: "github_issues",

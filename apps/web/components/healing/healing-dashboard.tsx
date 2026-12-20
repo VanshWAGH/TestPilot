@@ -202,12 +202,7 @@ export function HealingDashboard({ initialProjects }: HealingDashboardProps) {
               <h1 className="text-xl font-bold tracking-tight text-foreground">
                 Self-Healing Engine
               </h1>
-              <Badge
-                variant="outline"
-                className="bg-primary/10 text-primary border-primary/30 text-[10px] uppercase font-semibold"
-              >
-                Phase 4
-              </Badge>
+
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
               Automated locator fracture detection, multi-signal scoring, DOM
@@ -309,7 +304,7 @@ export function HealingDashboard({ initialProjects }: HealingDashboardProps) {
           </CardHeader>
           <CardContent className="px-4 pb-3.5">
             <div className="text-2xl font-bold tracking-tight text-emerald-400">
-              {analytics?.successRate ?? 100}%
+              {analytics?.successRate != null && analytics.totalHealsAttempted > 0 ? analytics.successRate + "%" : "—"}
             </div>
             <p className="text-[10px] text-muted-foreground mt-0.5">
               Resolved & merged
@@ -326,7 +321,7 @@ export function HealingDashboard({ initialProjects }: HealingDashboardProps) {
           </CardHeader>
           <CardContent className="px-4 pb-3.5">
             <div className="text-2xl font-bold tracking-tight text-cyan-400">
-              {analytics?.averageConfidence ?? 0}%
+              {analytics?.averageConfidence != null && analytics.totalHealsAttempted > 0 ? analytics.averageConfidence + "%" : "—"}
             </div>
             <p className="text-[10px] text-muted-foreground mt-0.5">
               Multi-signal match
@@ -370,7 +365,7 @@ export function HealingDashboard({ initialProjects }: HealingDashboardProps) {
       </div>
 
       {/* ── Status Tabs ── */}
-      <div className="flex border-b border-border gap-2 text-xs">
+      <div className="flex flex-wrap border-b border-border gap-2 text-xs">
         <button
           onClick={() => setActiveTab("pending_review")}
           className={`pb-2.5 px-3 font-medium transition-all relative flex items-center gap-1.5 ${

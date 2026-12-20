@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { toast } from "sonner";
 import {
   ArrowLeft,
   RefreshCw,
@@ -90,7 +91,11 @@ export function RunDetailView({ runId }: RunDetailProps) {
   const [selectedFailureTest, setSelectedFailureTest] = useState<any | null>(null);
 
   const fetchRun = useCallback(async () => {
-    if (!projectId || !runId) return;
+    if (!projectId || !runId) {
+      setError("Open this run from the runs page to select its project.");
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
       const res = await fetch(`/api/runs/projects/${projectId}/runs/${runId}`, {
@@ -136,12 +141,13 @@ export function RunDetailView({ runId }: RunDetailProps) {
     if (!projectId || !runId) return;
     setIsSyncing(true);
     try {
-      await fetch(`/api/runs/projects/${projectId}/runs/${runId}/sync-artifacts`, {
+      const response = await fetch(`/api/runs/projects/${projectId}/runs/${runId}/sync-artifacts`, {
         method: "POST",
       });
+      if (!response.ok) throw new Error(`Artifact sync failed (HTTP ${response.status})`);
       await fetchRun();
-    } catch {
-      // ignore
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Artifact sync failed");
     } finally {
       setIsSyncing(false);
     }
@@ -153,12 +159,13 @@ export function RunDetailView({ runId }: RunDetailProps) {
     if (!confirm("Are you sure you want to cancel this test run?")) return;
     setIsCancelling(true);
     try {
-      await fetch(`/api/runs/projects/${projectId}/runs/${runId}`, {
+      const response = await fetch(`/api/runs/projects/${projectId}/runs/${runId}`, {
         method: "DELETE",
       });
+      if (!response.ok) throw new Error(`Cancellation failed (HTTP ${response.status})`);
       await fetchRun();
-    } catch {
-      // ignore
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Cancellation failed");
     } finally {
       setIsCancelling(false);
     }

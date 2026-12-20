@@ -1,298 +1,186 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, Compass, GitBranch, Layers, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Loader2,
-  Sparkles,
-  Rocket,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-  WizardFormSchema,
-  WizardFormData,
-  WIZARD_STEPS,
-  SAUCEDEMO_PRESET,
-} from "./types";
-import { StepNavigation } from "./step-navigation";
-import { Step1NameUrl } from "./step-1-name-url";
-import { Step2Environment } from "./step-2-environment";
-import { Step3Credentials } from "./step-3-credentials";
-import { Step4CrawlSettings } from "./step-4-crawl-settings";
-import { Step5TestPreferences } from "./step-5-test-preferences";
-import { Step6Review } from "./step-6-review";
-import { WizardSuccessDialog } from "./wizard-success-dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { WizardFormData, WizardFormSchema } from "./types";
+
+const steps = ["Application", "Repositories", "Test settings", "Review"] as const;
+const types = [
+  ["smoke", "Smoke", "Core application checks"],
+  ["functional", "Functional", "Primary user journeys"],
+  ["form_validation", "Form validation", "Input and feedback behavior"],
+  ["navigation", "Navigation", "Routes and links"],
+  ["api", "API", "Network response contracts"],
+  ["visual", "Visual", "Visual comparisons"],
+  ["accessibility", "Accessibility", "Accessible interaction checks"],
+] as const;
+
+export function normalizeRepository(value: string): string {
+  const trimmed = value.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return trimmed.replace(/\.git\/?$/i, "").replace(/\/$/, "");
+  try {
+    const url = new URL(trimmed);
+    if (url.hostname.toLowerCase() !== "github.com" || url.username || url.password) return trimmed;
+    const parts = url.pathname.replace(/\/$/, "").split("/").filter(Boolean);
+    if (parts.length !== 2 || url.search || url.hash) return trimmed;
+    return parts.join("/").replace(/\.git$/i, "");
+  } catch { return trimmed; }
+}
 
 export function ProjectWizard() {
-  const [currentStep, setCurrentStep] = useState(1);
-  const [completedSteps, setCompletedSteps] = useState<number[]>([]);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [createdProject, setCreatedProject] = useState<any | null>(null);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-
+  const [step, setStep] = useState(0);
+  const [sameRepo, setSameRepo] = useState(true);
+  const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const form = useForm<WizardFormData>({
     resolver: zodResolver(WizardFormSchema) as any,
-    defaultValues: {
-      name: "",
-      baseUrl: "",
-      defaultEnvironment: "staging",
-      authEnabled: false,
-      crawlDepth: 2,
-      testTypes: ["smoke", "functional"],
-      autoHealMode: "suggest",
-      defectSystem: "github_issues",
-      ciProvider: "github_actions",
-      githubTestRepo: "",
-      githubDefectRepo: "",
-      customHeaders: [],
-      obeyRobotsTxt: true,
-      maxPages: 50,
-    },
-    mode: "onBlur",
+    defaultValues: { name: "", baseUrl: "", defaultEnvironment: "staging", authEnabled: false,
+      crawlDepth: 2, maxPages: 30, testTypes: ["smoke", "functional"], autoHealMode: "suggest",
+      defectSystem: "github_issues", ciProvider: "github_actions", githubTestRepo: "", githubDefectRepo: "",
+      customHeaders: [], obeyRobotsTxt: true },
+    mode: "onSubmit", reValidateMode: "onSubmit",
   });
+  const { register, watch, setValue, trigger, formState: { errors } } = form;
+  const selected = watch("testTypes");
+  const values = watch();
 
-  const { trigger, getValues, reset } = form;
+  function normalize(field: "githubTestRepo" | "githubDefectRepo") {
+    const value = normalizeRepository(form.getValues(field) || "");
+    setValue(field, value);
+  }
 
-  const validateStep = async (step: number): Promise<boolean> => {
-    switch (step) {
-      case 1:
-        return await trigger(["name", "baseUrl"]);
-      case 2:
-        return await trigger(["defaultEnvironment"]);
-      case 3:
-        if (getValues("authEnabled")) {
-          // If loginUrl is provided, validate URL format
-          const loginUrl = getValues("credentials.loginUrl");
-          if (loginUrl && !/^https?:\/\//.test(loginUrl)) {
-            toast.error("Login Form URL must begin with http:// or https://");
-            return false;
-          }
-        }
-        return true;
-      case 4:
-        return await trigger(["crawlDepth"]);
-      case 5:
-        return await trigger([
-          "testTypes",
-          "autoHealMode",
-          "defectSystem",
-          "githubTestRepo",
-          "githubDefectRepo",
-        ]);
-      case 6:
-        return await trigger();
-      default:
-        return true;
+  async function next() {
+    if (step === 0) {
+      if (!form.getValues("authEnabled")) setValue("credentials", undefined);
+      else if (!form.getValues("credentials.loginUrl")) setValue("credentials.loginUrl", undefined);
     }
-  };
-
-  const handleNext = async () => {
-    const isValid = await validateStep(currentStep);
-    if (!isValid) {
-      toast.error("Please complete required fields before proceeding");
+    if (step === 2 && !form.getValues("testTypes").length) {
+      form.setError("testTypes", { type: "required", message: "Choose at least one test type." });
       return;
     }
-
-    if (!completedSteps.includes(currentStep)) {
-      setCompletedSteps((prev) => [...prev, currentStep]);
+    if (step === 1) {
+      normalize("githubTestRepo");
+      if (sameRepo) setValue("githubDefectRepo", form.getValues("githubTestRepo"));
+      else normalize("githubDefectRepo");
     }
+    const fields: (keyof WizardFormData)[][] = [
+      ["name", "baseUrl", "defaultEnvironment", "credentials"],
+      ["githubTestRepo", "githubDefectRepo"],
+      ["crawlDepth", "maxPages", "testTypes", "autoHealMode"],
+    ];
+    if (await trigger(fields[step] as any)) setStep(s => Math.min(3, s + 1));
+  }
 
-    if (currentStep < WIZARD_STEPS.length) {
-      setCurrentStep((prev) => prev + 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
-
-  const handleBack = () => {
-    if (currentStep > 1) {
-      setCurrentStep((prev) => prev - 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
-
-  const handleSelectStep = async (targetStep: number) => {
-    if (targetStep < currentStep) {
-      setCurrentStep(targetStep);
-      return;
-    }
-    const isValid = await validateStep(currentStep);
-    if (isValid) {
-      if (!completedSteps.includes(currentStep)) {
-        setCompletedSteps((prev) => [...prev, currentStep]);
-      }
-      setCurrentStep(targetStep);
-    }
-  };
-
-  const onSubmit = async (data: WizardFormData) => {
-    setIsSubmitting(true);
+  async function submit(data: WizardFormData) {
+    setBusy(true);
     try {
-      // Format payload matching CreateProjectSchema strictly
-      const payload: any = {
-        name: data.name,
-        baseUrl: data.baseUrl,
-        defaultEnvironment: data.defaultEnvironment || "staging",
-        crawlDepth: data.crawlDepth || 2,
-        testTypes: data.testTypes || ["smoke", "functional"],
-        githubTestRepo: data.githubTestRepo,
-        githubDefectRepo: data.githubDefectRepo,
-        defectSystem: data.defectSystem || "github_issues",
-        ciProvider: data.ciProvider || "github_actions",
-        autoHealMode: data.autoHealMode || "suggest",
-      };
-
-      if (data.authEnabled && data.credentials) {
-        payload.credentials = {
-          username: data.credentials.username || undefined,
-          password: data.credentials.password || undefined,
-          loginUrl: data.credentials.loginUrl || undefined,
-        };
-      }
-
       const response = await fetch("/api/projects", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: data.name, baseUrl: data.baseUrl, defaultEnvironment: data.defaultEnvironment,
+          crawlDepth: data.crawlDepth, maxPages: data.maxPages, testTypes: data.testTypes,
+          githubTestRepo: data.githubTestRepo, githubDefectRepo: data.githubDefectRepo,
+          autoHealMode: data.autoHealMode, defectSystem: data.defectSystem, ciProvider: data.ciProvider,
+          ...(data.authEnabled ? { credentials: data.credentials } : {}),
+        }),
       });
-
       const result = await response.json();
+      if (!response.ok) throw new Error(result.message || result.error || "Project creation failed");
+      setCreated(result);
+      toast.success("Project created");
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Project creation failed"); }
+    finally { setBusy(false); }
+  }
 
-      if (!response.ok) {
-        throw new Error(result.message || result.error || "Failed to create project");
-      }
-
-      toast.success(`Project "${payload.name}" provisioned successfully!`);
-      setCreatedProject(result);
-      setShowSuccessModal(true);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create project. Please verify inputs.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleApplySauceDemoPreset = () => {
-    reset({
-      ...form.getValues(),
-      ...SAUCEDEMO_PRESET,
-    });
-    setCompletedSteps([1, 2, 3, 4, 5]);
-    toast.success("Loaded SauceDemo E-Commerce QA configuration template");
-  };
-
-  return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      {/* Top Stepper */}
-      <StepNavigation
-        currentStep={currentStep}
-        completedSteps={completedSteps}
-        onSelectStep={handleSelectStep}
-      />
-
-      {/* Main Wizard Form Card */}
-      <Card className="bg-card/60 backdrop-blur-sm border-border/80 shadow-xl overflow-hidden">
-        <CardContent className="p-6 sm:p-8">
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-            {/* Step 1: Name & URL */}
-            {currentStep === 1 && <Step1NameUrl form={form} />}
-
-            {/* Step 2: Environment */}
-            {currentStep === 2 && <Step2Environment form={form} />}
-
-            {/* Step 3: Credentials */}
-            {currentStep === 3 && <Step3Credentials form={form} />}
-
-            {/* Step 4: Crawl Settings */}
-            {currentStep === 4 && <Step4CrawlSettings form={form} />}
-
-            {/* Step 5: Test Preferences */}
-            {currentStep === 5 && <Step5TestPreferences form={form} />}
-
-            {/* Step 6: Review & Launch */}
-            {currentStep === 6 && (
-              <Step6Review
-                form={form}
-                isSubmitting={isSubmitting}
-                onSelectStep={handleSelectStep}
-              />
-            )}
-
-            {/* Bottom Controls */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-border/80">
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleBack}
-                  disabled={currentStep === 1 || isSubmitting}
-                  className="gap-1.5 text-xs h-9"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Previous</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleApplySauceDemoPreset}
-                  className="text-xs text-muted-foreground hover:text-primary gap-1"
-                >
-                  <Sparkles className="w-3 h-3 text-primary" />
-                  <span>Use SauceDemo Preset</span>
-                </Button>
-              </div>
-
-              <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-                <span className="text-xs text-muted-foreground hidden md:inline">
-                  Step {currentStep} of {WIZARD_STEPS.length}
-                </span>
-
-                {currentStep < WIZARD_STEPS.length ? (
-                  <Button
-                    type="button"
-                    onClick={handleNext}
-                    className="gap-1.5 text-xs h-9 w-full sm:w-auto shadow-sm shadow-primary/20"
-                  >
-                    <span>Next: {WIZARD_STEPS[currentStep]?.name}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
-                ) : (
-                  <Button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="gap-2 text-xs h-9 w-full sm:w-auto shadow-sm shadow-primary/30 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Provisioning Project...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Rocket className="w-3.5 h-3.5" />
-                        <span>Create Project & Initialize QA</span>
-                      </>
-                    )}
-                  </Button>
-                )}
-              </div>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      {/* Success Modal */}
-      <WizardSuccessDialog
-        isOpen={showSuccessModal}
-        project={createdProject}
-      />
+  if (created) return <div className="wizard-success">
+    <span className="setup-icon"><CheckCircle2 size={22} /></span>
+    <h2>{created.name} is ready to explore</h2>
+    <p>Next, discover your application pages and review the generated scenarios.</p>
+    <div className="flex flex-wrap gap-3">
+      <Link className={buttonVariants({ size: "lg" })} href={`/crawler?projectId=${created.id}`}><Compass size={17} /> Discover pages</Link>
+      <Link className={buttonVariants({ variant: "outline", size: "lg" })} href={`/settings?projectId=${created.id}`}><GitBranch size={17} /> Repository settings</Link>
+      <Link className={buttonVariants({ variant: "ghost", size: "lg" })} href="/projects">All projects</Link>
     </div>
-  );
+  </div>;
+
+  return <div className="setup-wizard">
+    <nav aria-label="Project setup steps" className="wizard-steps">
+      {steps.map((label, index) => <button type="button" key={label} disabled={index > step}
+        aria-current={index === step ? "step" : undefined} onClick={() => setStep(index)}
+        className={"wizard-step " + (index === step ? "current" : index < step ? "done" : "")}>
+        <span>{index < step ? <Check size={15} /> : index + 1}</span>{label}
+      </button>)}
+    </nav>
+    <form className="wizard-card" onSubmit={event => { event.preventDefault(); if (step < 3) void next(); else void form.handleSubmit(submit, () => { toast.error("Please review the project settings."); setStep(0); })(); }}>
+      {step === 0 && <>
+        <div className="wizard-heading"><h2>Application details</h2><p>Tell TestPilot which application to test.</p></div>
+        <div className="wizard-fields">
+          <div><Label htmlFor="name">Project name</Label><Input id="name" placeholder="Storefront Web" {...register("name")} />{errors.name && <p className="field-error">{errors.name.message}</p>}</div>
+          <div><Label htmlFor="baseUrl">Application URL</Label><Input id="baseUrl" placeholder="https://store.example.com" {...register("baseUrl")} />{errors.baseUrl && <p className="field-error">{errors.baseUrl.message}</p>}</div>
+          <div><Label htmlFor="environment">Environment</Label><select id="environment" className="wizard-select" {...register("defaultEnvironment")}>
+            <option value="staging">Staging</option><option value="development">Development</option><option value="production">Production</option>
+          </select></div>
+          <label className="wizard-check"><input type="checkbox" {...register("authEnabled")} /> Application requires a test login</label>
+          {values.authEnabled && <div className="wizard-fields inset-fields">
+            <div><Label htmlFor="test-user">Test username</Label><Input id="test-user" {...register("credentials.username")} /></div>
+            <div><Label htmlFor="test-password">Test password</Label><Input id="test-password" type="password" {...register("credentials.password")} /></div>
+            <div><Label htmlFor="login-url">Login URL (optional)</Label><Input id="login-url" placeholder="https://store.example.com/login" {...register("credentials.loginUrl")} />{errors.credentials?.loginUrl && <p className="field-error">{errors.credentials.loginUrl.message}</p>}</div>
+          </div>}
+        </div>
+      </>}
+      {step === 1 && <>
+        <div className="wizard-heading"><h2>GitHub repositories</h2><p>Choose where generated tests and product defects belong.</p></div>
+        <div className="wizard-fields">
+          <div><Label htmlFor="test-repo">Playwright test repository</Label>
+            <Input id="test-repo" placeholder="owner/repository or GitHub URL" {...register("githubTestRepo", { onBlur: () => normalize("githubTestRepo") })} />
+            <p className="field-help">Stores generated test files and reviewable pull requests.</p>
+            {errors.githubTestRepo && <p className="field-error">{errors.githubTestRepo.message}</p>}</div>
+          <label className="wizard-check"><input type="checkbox" checked={sameRepo} onChange={e => setSameRepo(e.target.checked)} /> Use the same repository for defects</label>
+          {!sameRepo && <div><Label htmlFor="defect-repo">Product repository</Label>
+            <Input id="defect-repo" placeholder="owner/repository or GitHub URL" {...register("githubDefectRepo", { onBlur: () => normalize("githubDefectRepo") })} />
+            <p className="field-help">Receives product defect issues.</p>{errors.githubDefectRepo && <p className="field-error">{errors.githubDefectRepo.message}</p>}</div>}
+          <div className="wizard-note"><GitBranch size={18} /><span>Repository names are saved with the project. You can finish the GitHub connection in Settings after creating it.</span></div>
+        </div>
+      </>}
+      {step === 2 && <>
+        <div className="wizard-heading"><h2>Test settings</h2><p>Choose discovery limits and the checks you want to generate.</p></div>
+        <div className="wizard-fields">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div><Label htmlFor="depth">Crawl depth</Label><Input id="depth" type="number" min={1} max={5} {...register("crawlDepth", { valueAsNumber: true })} />{errors.crawlDepth && <p className="field-error">{errors.crawlDepth.message}</p>}</div>
+            <div><Label htmlFor="limit">Maximum pages</Label><Input id="limit" type="number" min={1} max={500} {...register("maxPages", { valueAsNumber: true })} />{errors.maxPages && <p className="field-error">{errors.maxPages.message}</p>}</div>
+          </div>
+          <div><Label>Test types</Label><div className="test-type-grid">
+            {types.map(([id, label, description]) => <label key={id} className={"test-type-option " + (selected.includes(id) ? "selected" : "")}>
+              <input type="checkbox" checked={selected.includes(id)} onChange={e => setValue("testTypes", e.target.checked ? [...selected, id] : selected.filter(t => t !== id), { shouldValidate: true })} />
+              <span><strong>{label}</strong><small>{description}</small></span>
+            </label>)}
+          </div>{errors.testTypes && <p className="field-error">{errors.testTypes.message}</p>}</div>
+          <div><Label htmlFor="healing">Self-healing mode</Label><select className="wizard-select" id="healing" {...register("autoHealMode")}>
+            <option value="suggest">Suggest changes for review</option><option value="auto-safe">Automatically propose changes</option><option value="off">Off</option>
+          </select></div>
+        </div>
+      </>}
+      {step === 3 && <>
+        <div className="wizard-heading"><h2>Review your project</h2><p>Confirm the details before creating your workspace project.</p></div>
+        <div className="review-list">
+          {[["Application", values.name + " · " + values.baseUrl], ["Environment", values.defaultEnvironment],
+            ["Test repository", values.githubTestRepo], ["Product repository", sameRepo ? values.githubTestRepo : values.githubDefectRepo],
+            ["Test settings", selected.join(", ") + " · " + values.maxPages + " pages"]].map(([label, value]) =>
+            <div key={label}><span>{label}</span><strong>{value}</strong></div>)}
+        </div>
+      </>}
+      <div className="wizard-footer">
+        <Button type="button" variant="outline" disabled={step === 0 || busy} onClick={() => setStep(s => s - 1)}><ArrowLeft size={16} /> Back</Button>
+        {step < 3 ? <Button type="submit" size="lg">Continue <ArrowRight size={16} /></Button>
+          : <Button type="submit" size="lg" disabled={busy}><Sparkles size={16} /> {busy ? "Creating…" : "Create project"}</Button>}
+      </div>
+    </form>
+  </div>;
 }

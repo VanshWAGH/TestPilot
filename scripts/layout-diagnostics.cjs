@@ -1,0 +1,4 @@
+const {createRequire}=require("node:module");const {resolve}=require("node:path");
+const {chromium}=createRequire(resolve(__dirname,"../apps/api/package.json"))("playwright");
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME_PATH||"C:/Program Files/Google/Chrome/Application/chrome.exe"});const p=await b.newPage({viewport:{width:390,height:844}});
+for(const path of ["/projects","/scenarios","/runs","/healing"]){await p.goto("http://127.0.0.1:4175"+path,{waitUntil:"networkidle"});console.log(path,await p.evaluate(()=>({scroll:document.documentElement.scrollWidth,items:[...document.querySelectorAll("main *")].map(e=>({tag:e.tagName,cls:String(e.className).slice(0,130),right:Math.round(e.getBoundingClientRect().right),width:Math.round(e.getBoundingClientRect().width)})).filter(e=>e.right>innerWidth+2).slice(0,14)})));}await b.close()})().catch(console.error);

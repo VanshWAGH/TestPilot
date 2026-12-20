@@ -608,3 +608,12 @@ llm_prompts (id, project_id, task_type, model, prompt_text, response_text,
 
 > [!IMPORTANT]
 > **Key architectural decision needed before Phase 0:** Choose between **Prisma** and **Drizzle ORM**. Recommendation: **Prisma** — better migration tooling, more mature, better TypeScript integration, and the schema-first approach matches the structured nature of this project.
+
+
+## UI and AI verification update
+
+Settings now use a desktop section list and a mobile selector, with direct links to individual sections. Account forms have refined spacing and visual hierarchy. Live provider login flows remain unverified.
+
+Structured AI generation validates JSON before caching and can try another configured model when a response is malformed. Cache keys include the selected models and bypass requests skip cached results. The live nano-model smoke test generated syntactically valid TypeScript from a synthetic prompt. Provider availability remains variable.
+
+See [QA verification](docs/QA_REPORT.md) for the tested scope and remaining end-to-end limitations.

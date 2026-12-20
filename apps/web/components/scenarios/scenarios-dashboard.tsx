@@ -36,6 +36,7 @@ export interface ProjectOption {
   id: string;
   name: string;
   baseUrl: string;
+  testTypes?: string[];
 }
 
 interface ScenariosDashboardProps {
@@ -202,17 +203,14 @@ export function ScenariosDashboard({
             <h1 className="text-3xl font-bold tracking-tight text-foreground">
               Test Scenarios
             </h1>
-            <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
-              <Sparkles className="w-3 h-3 mr-1" />
-              LLM Pass 1
-            </Badge>
+
           </div>
           <p className="text-sm text-muted-foreground mt-1">
             Review, edit, and approve AI-generated test scenarios before synthesizing Playwright test code.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           {/* Project Selector */}
           {projects.length > 0 && (
             <div className="flex items-center gap-2 bg-secondary/40 border border-border/80 rounded-lg px-3 py-1.5">
@@ -540,6 +538,8 @@ export function ScenariosDashboard({
       {/* ─── Generator Dialog ─────────────────────────────────────────────── */}
       {activeProject && (
         <ScenarioGeneratorDialog
+          key={activeProject.id}
+          defaultTypes={activeProject.testTypes}
           projectId={activeProject.id}
           projectName={activeProject.name}
           open={showGeneratorDialog}

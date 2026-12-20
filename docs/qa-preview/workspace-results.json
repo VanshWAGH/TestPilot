@@ -1,0 +1,160 @@
+[
+  {
+    "path": "/",
+    "viewport": 1440,
+    "heading": "Quality overview",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/projects",
+    "viewport": 1440,
+    "heading": "Projects",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/projects/new",
+    "viewport": 1440,
+    "heading": "Create a project",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/crawler",
+    "viewport": 1440,
+    "heading": "Crawler & Routes",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/scenarios",
+    "viewport": 1440,
+    "heading": "Test Scenarios",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/runs",
+    "viewport": 1440,
+    "heading": "Test Runs",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/defects",
+    "viewport": 1440,
+    "heading": "Defect Tracking & Lifecycle",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/healing",
+    "viewport": 1440,
+    "heading": "Self-Healing Engine",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/schedules",
+    "viewport": 1440,
+    "heading": "Automated Schedules",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/settings",
+    "viewport": 1440,
+    "heading": "Settings & Integrations",
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/",
+    "viewport": 390,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/projects",
+    "viewport": 390,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/projects/new",
+    "viewport": 390,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/crawler",
+    "viewport": 390,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/scenarios",
+    "viewport": 390,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/runs",
+    "viewport": 390,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/defects",
+    "viewport": 390,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/healing",
+    "viewport": 390,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/schedules",
+    "viewport": 390,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/settings",
+    "viewport": 390,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/runs/run-1",
+    "viewport": 1440,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "path": "/runs/run-1",
+    "viewport": 390,
+    "overflow": false,
+    "errors": []
+  },
+  {
+    "flow": "missing run project feedback",
+    "passed": true
+  },
+  {
+    "flow": "desktop and mobile settings navigation and deep link",
+    "passed": true
+  },
+  {
+    "flow": "scenario generation dialog with simulated API",
+    "passed": true
+  },
+  {
+    "flow": "project creation with simulated API",
+    "passed": true
+  }
+]

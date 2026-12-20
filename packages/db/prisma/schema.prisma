@@ -69,7 +69,10 @@ model Project {
   githubAppInstalled   Boolean           @default(false) @map("github_app_installed")
   githubBranch         String            @default("main") @map("github_branch")
   githubOwner          String?           @map("github_owner")
-  autoHealMode         String            @default("suggest") @map("auto_heal_mode") // off, suggest, auto-safe
+  maxPages Int @default(30) @map("max_pages")
+  crawlDepth Int @default(2) @map("crawl_depth")
+  testTypes String[] @default(["smoke", "functional"]) @map("test_types")
+  autoHealMode String            @default("suggest") @map("auto_heal_mode") // off, suggest, auto-safe
   defectSystem     String            @default("github_issues") @map("defect_system")
   jiraHost         String?           @map("jira_host")
   jiraProjectKey   String?           @map("jira_project_key")
