@@ -10,6 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { WizardFormData, WizardFormSchema } from "./types";
+import { projectFieldStep, projectValidationIssues } from "./validation-feedback";
 
 const steps = ["Application", "Repositories", "Test settings", "Review"] as const;
 const types = [
@@ -92,7 +93,23 @@ export function ProjectWizard() {
         }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.message || result.error || "Project creation failed");
+      if (!response.ok) {
+        const issues = projectValidationIssues(result);
+        if (issues.length) {
+          let firstStep: number | null = null;
+          for (const issue of issues) {
+            const field = issue.field.split(".")[0];
+            const fieldStep = projectFieldStep(field);
+            if (fieldStep === null) continue;
+            form.setError(field as keyof WizardFormData, { type: "server", message: issue.message });
+            if (firstStep === null || fieldStep < firstStep) firstStep = fieldStep;
+          }
+          if (firstStep !== null) setStep(firstStep);
+          toast.error(issues[0].field + ": " + issues[0].message);
+          return;
+        }
+        throw new Error(result.message || result.error || "Project creation failed");
+      }
       setCreated(result);
       toast.success("Project created");
     } catch (err) { toast.error(err instanceof Error ? err.message : "Project creation failed"); }
