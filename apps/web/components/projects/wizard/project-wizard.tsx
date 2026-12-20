@@ -137,6 +137,10 @@ export function ProjectWizard() {
       </>}
       {step === 1 && <>
         <div className="wizard-heading"><h2>GitHub repositories</h2><p>Choose where generated tests and product defects belong.</p></div>
+        <div className="repository-guide" aria-label="Repository roles">
+          <div><span><GitBranch size={17} /></span><section><strong>Test repository</strong><p>Holds generated Playwright test files.</p></section></div>
+          <div><span><Layers size={17} /></span><section><strong>Product repository</strong><p>Tracks issues found in your application.</p></section></div>
+        </div>
         <div className="wizard-fields">
           <div><Label htmlFor="test-repo">Playwright test repository</Label>
             <Input id="test-repo" placeholder="owner/repository or GitHub URL" {...register("githubTestRepo", { onBlur: () => normalize("githubTestRepo") })} />

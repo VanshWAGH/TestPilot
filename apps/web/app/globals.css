@@ -645,3 +645,11 @@ html.dark {
 .account-card .cl-formFieldRow { gap:8px; }
 .account-card .cl-main { gap:16px; }
 .workspace-content h1 { letter-spacing:-.04em; }
+
+/* Repository roles in project setup */
+.repository-guide { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:22px; }
+.repository-guide > div { display:flex; align-items:flex-start; gap:10px; padding:13px; border:1px solid var(--border); border-radius:12px; background:var(--muted); }
+.repository-guide > div > span { display:grid; place-items:center; flex:none; width:32px; height:32px; border-radius:9px; background:var(--card); color:var(--primary); }
+.repository-guide strong { font-size:13px; color:var(--foreground); }
+.repository-guide p { margin-top:3px; font-size:12px; line-height:1.45; color:var(--muted-foreground); }
+@media(max-width:640px) { .repository-guide { grid-template-columns:1fr; } }

@@ -15,7 +15,6 @@
     "@bull-board/api": "^9.10.5",
     "@bull-board/express": "^9.10.5",
     "@bull-board/nestjs": "^9.10.5",
-    "@clerk/backend": "^3.26.4",
     "@nestjs/bullmq": "^12.0.0",
     "@nestjs/common": "^10.4.5",
     "@nestjs/core": "^10.4.5",

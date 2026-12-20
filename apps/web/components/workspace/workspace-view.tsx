@@ -44,7 +44,12 @@ export function useWorkspaceProjects() {
         let hasNextPage = true;
         while (hasNextPage) {
           const response = await fetch(`/api/projects?limit=100&page=${page}`, { cache: "no-store", signal: controller.signal });
-          if (!response.ok) throw new Error("Could not load projects. Please check the API connection and try again.");
+          if (!response.ok) {
+            const message = response.status === 502 || response.status === 503 || response.status === 504
+              ? "The project service is temporarily unavailable."
+              : "Could not load projects.";
+            throw new Error(message + " (HTTP " + response.status + ") Please try again.");
+          }
           const body = await response.json();
           const list = Array.isArray(body) ? body : body.data;
           if (!Array.isArray(list)) throw new Error("The project response could not be read.");

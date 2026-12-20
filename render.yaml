@@ -32,10 +32,8 @@ services:
         value: testpilot-artifacts
       - key: CREDENTIAL_ENCRYPTION_KEY
         generateValue: true
-      - key: CLERK_SECRET_KEY
-        sync: false
-      - key: NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
-        sync: false
+      - key: AUTH_SECRET
+        generateValue: true
       - key: OPENROUTER_API_KEY
         sync: false
       - key: CORS_ORIGIN

@@ -6,13 +6,13 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { IS_PUBLIC_KEY } from "./public.decorator";
-import { ClerkService } from "./clerk.service";
+import { GitHubAuthService } from "./github-auth.service";
 
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly clerkService: ClerkService,
+    private readonly authService: GitHubAuthService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -29,8 +29,13 @@ export class AuthGuard implements CanActivate {
     const authHeader = request.headers.authorization;
 
     if (!authHeader) {
-      if (process.env.NODE_ENV === "development" && process.env.SKIP_AUTH === "true") {
-        const dbUser = await this.clerkService.syncUserWithDatabase("user_demo_development");
+      if (
+        process.env.NODE_ENV === "development" &&
+        process.env.SKIP_AUTH === "true"
+      ) {
+        const dbUser = await this.authService.syncUserWithDatabase(
+          "user_demo_development",
+        );
         request.auth = { sub: "user_demo_development" };
         request.user = dbUser;
         return true;
@@ -46,23 +51,33 @@ export class AuthGuard implements CanActivate {
     }
 
     // Support dev bypass in development
-    if (process.env.NODE_ENV !== "production" && (token === "dev_token" || token === "demo")) {
-      const dbUser = await this.clerkService.syncUserWithDatabase("user_demo_development");
+    if (
+      process.env.NODE_ENV !== "production" &&
+      (token === "dev_token" || token === "demo")
+    ) {
+      const dbUser = await this.authService.syncUserWithDatabase(
+        "user_demo_development",
+      );
       request.auth = { sub: "user_demo_development" };
       request.user = dbUser;
       return true;
     }
 
     try {
-      const payload = await this.clerkService.verifyToken(token);
+      const payload = await this.authService.verifyToken(token);
       if (!payload || !payload.sub) {
-        throw new UnauthorizedException("Invalid token payload: missing sub claim");
+        throw new UnauthorizedException(
+          "Invalid token payload: missing sub claim",
+        );
       }
 
-      // Sync or retrieve user from database
-      const dbUser = await this.clerkService.syncUserWithDatabase(payload.sub);
+      const dbUser = await this.authService.syncUserWithDatabase(payload.sub, {
+        email: payload.email,
+        name: payload.name,
+        avatarUrl: payload.avatarUrl,
+        login: payload.login,
+      });
 
-      // Attach auth info and dbUser to request
       request.auth = payload;
       request.user = dbUser;
 
