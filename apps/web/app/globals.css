@@ -1,6 +1,5 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@clerk/ui/themes/shadcn.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -653,3 +652,29 @@ html.dark {
 .repository-guide strong { font-size:13px; color:var(--foreground); }
 .repository-guide p { margin-top:3px; font-size:12px; line-height:1.45; color:var(--muted-foreground); }
 @media(max-width:640px) { .repository-guide { grid-template-columns:1fr; } }
+/* Account page presentation */
+.concept-auth-page .concept-auth-hero {padding:clamp(30px,4vw,64px); background:radial-gradient(ellipse at 100% 10%,#8174ee70,transparent 48%),linear-gradient(145deg,#252054,#4436a2 60%,#6254d4);}
+.concept-auth-hero .auth-pitch {max-width:520px}
+.concept-auth-hero h1 {font-size:clamp(34px,3.5vw,56px); line-height:1.08; max-width:12em}
+.concept-auth-hero .auth-sub {font-size:clamp(15px,1.3vw,18px); max-width:34em; color:#e6e2ff}
+.auth-preview {border:1px solid #ffffff35; border-radius:17px; background:#ffffff12; padding:16px; box-shadow:0 15px 40px #17104d30}
+.auth-preview-header,.auth-preview-row {display:flex; align-items:center; gap:12px}
+.auth-preview-header {justify-content:space-between; padding:0 2px 13px; color:#fff; font-size:14px; font-weight:650}
+.auth-preview-header > span {display:flex; align-items:center; gap:8px}
+.auth-preview-header small {font-size:11px; color:#e4dfff; border:1px solid #ffffff38; border-radius:20px; padding:3px 8px}
+.auth-preview-row {border-top:1px solid #ffffff26; padding:12px 2px}
+.auth-preview-row:last-child {padding-bottom:2px}
+.auth-preview-icon {display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:10px; background:#ffffff22; color:#fff}
+.auth-preview-row strong {display:block; font-size:14px; color:#fff}
+.auth-preview-row p {font-size:12px; margin:2px 0 0; color:#dedaff}
+.auth-preview-check {margin-left:auto; display:flex; align-items:center; gap:4px; font-size:11px; font-weight:650; color:#d2ffe7}
+.auth-mobile-brand {display:none}
+.concept-auth-page .auth-main {display:flex; flex-direction:column; align-items:center; justify-content:center}
+.concept-auth-page .account-card input:is([type=email],[type=password],[type=text]) {min-height:46px; border-radius:10px}
+.concept-auth-page .account-card :is(input,button,a):focus-visible {outline:2px solid #6557dc; outline-offset:3px}
+@media(max-width:900px) {
+ .concept-auth-page .auth-main {align-items:stretch; justify-content:flex-start; gap:32px; padding:24px!important}
+ .auth-mobile-brand {display:block}
+ .auth-mobile-brand .auth-brand {font-size:21px}
+ .concept-auth-page .auth-wrap {flex:1; align-content:center}
+}
