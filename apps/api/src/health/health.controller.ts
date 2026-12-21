@@ -59,21 +59,27 @@ export class HealthController {
         const redis = new Redis({
           ...getRedisConnectionOptions(),
           lazyConnect: true,
-          connectTimeout: 2000,
+          connectTimeout: 3000,
+          commandTimeout: 3000,
+          maxRetriesPerRequest: 1,
+          retryStrategy: () => null,
+        });
+        redis.on("error", () => {
+          // Handled via try/catch below; prevents unhandled error event noise
         });
         try {
           await redis.connect();
-          await redis.ping();
-          redis.disconnect();
-          return { redis: { status: "up" } };
+          const pong = await redis.ping();
+          return { redis: { status: pong === "PONG" ? "up" : "down" } };
         } catch (error) {
-          redis.disconnect();
           return {
             redis: {
               status: "down",
               message: error instanceof Error ? error.message : "Unknown error",
             },
           };
+        } finally {
+          redis.disconnect();
         }
       },
     ]);
