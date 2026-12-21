@@ -1,4 +1,4 @@
-import { Processor, WorkerHost } from "@nestjs/bullmq";
+import { OnWorkerEvent, Processor, WorkerHost } from "@nestjs/bullmq";
 import { Logger, Optional } from "@nestjs/common";
 import { Job } from "bullmq";
 import { QUEUES } from "../../queue/queue.constants";
@@ -41,6 +41,11 @@ export class DlqProcessor extends WorkerHost {
     @Optional() private readonly telemetryService?: TelemetryService,
   ) {
     super();
+  }
+
+  @OnWorkerEvent("error")
+  onWorkerError(err: Error) {
+    this.logger.error(`DLQ worker Redis error: ${err.message}`);
   }
 
   async process(job: Job<DlqJobPayload>): Promise<DlqRecord> {

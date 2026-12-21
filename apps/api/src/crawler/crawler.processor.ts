@@ -1,4 +1,4 @@
-import { Processor, WorkerHost } from "@nestjs/bullmq";
+import { OnWorkerEvent, Processor, WorkerHost } from "@nestjs/bullmq";
 import { Logger } from "@nestjs/common";
 import { Job } from "bullmq";
 import { QUEUES } from "../queue/queue.constants";
@@ -17,6 +17,11 @@ export class CrawlerProcessor extends WorkerHost {
 
   constructor(private readonly crawlerService: CrawlerService) {
     super();
+  }
+
+  @OnWorkerEvent("error")
+  onWorkerError(err: Error) {
+    this.logger.error(`Crawl worker Redis error: ${err.message}`);
   }
 
   async process(job: Job<CrawlJobData>): Promise<any> {
