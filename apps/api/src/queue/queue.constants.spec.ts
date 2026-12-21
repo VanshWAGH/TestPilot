@@ -17,7 +17,16 @@ describe("getRedisConnectionOptions", () => {
     expect(opts.port).toBe(6379);
     expect(opts.username).toBe("default");
     expect(opts.password).toBe("secret@pass");
-    expect(opts.tls).toEqual({});
+    expect(opts.tls).toEqual({ servername: "us1-example.upstash.io" });
+    expect(opts.maxRetriesPerRequest).toBeNull();
+    expect(opts.enableReadyCheck).toBe(false);
+  });
+
+  it("auto-enables TLS for upstash.io even when redis:// scheme is used", () => {
+    process.env.REDIS_URL = "redis://default:pass@us1-example.upstash.io:6379";
+
+    const opts = getRedisConnectionOptions();
+    expect(opts.tls).toEqual({ servername: "us1-example.upstash.io" });
   });
 
   it("parses plain redis:// REDIS_URL without TLS", () => {
@@ -39,8 +48,11 @@ describe("getRedisConnectionOptions", () => {
     expect(opts).toEqual({
       host: "redis.internal",
       port: 6381,
-      tls: {},
-      connectTimeout: 5000,
+      tls: { servername: "redis.internal" },
+      connectTimeout: 10000,
+      maxRetriesPerRequest: null,
+      enableReadyCheck: false,
+      keepAlive: 30000,
     });
   });
 
@@ -50,6 +62,6 @@ describe("getRedisConnectionOptions", () => {
     const opts = getRedisConnectionOptions();
     expect(opts.host).toBe("upstash.io");
     expect(opts.port).toBe(6379);
-    expect(opts.tls).toEqual({});
+    expect(opts.tls).toEqual({ servername: "upstash.io" });
   });
 });
