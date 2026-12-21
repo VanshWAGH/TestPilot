@@ -36,6 +36,7 @@ import {
 import { cn } from "@/lib/utils";
 import { crawlJobProgress, parseCrawlJob, type CrawlProgressEvent } from "./crawl-progress";
 import { describeCrawlFailure } from "./crawl-failure";
+import { ScreenshotImage } from "./screenshot-image";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -168,8 +169,7 @@ function PageEventRow({ event }: { event: PageEvent }) {
     <div className="flex items-start gap-3 py-2.5 border-b border-border/40 last:border-0 group hover:bg-secondary/20 px-1 rounded transition-colors">
       <div className="shrink-0 w-16 h-10 rounded overflow-hidden bg-secondary/50 border border-border/60 flex items-center justify-center">
         {event.thumbnailUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <ScreenshotImage
             src={event.thumbnailUrl}
             alt={event.title || event.url}
             className="w-full h-full object-cover object-top"
@@ -803,8 +803,7 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
                 >
                   <div className="aspect-video bg-secondary/60 overflow-hidden flex items-center justify-center relative">
                     {p.screenshotThumbnailUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
+                      <ScreenshotImage
                         src={p.screenshotThumbnailUrl}
                         alt={p.title || p.route}
                         className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
@@ -849,8 +848,7 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
               {/* Screenshot preview */}
               {inspectPage.latestSnapshot?.screenshotUrl && (
                 <div className="rounded-lg border border-border/60 overflow-hidden max-h-56 bg-secondary/40 flex items-center justify-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <ScreenshotImage
                     src={inspectPage.latestSnapshot.screenshotUrl}
                     alt={inspectPage.title || "Screenshot"}
                     className="w-full h-full object-cover object-top"
