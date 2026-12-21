@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { crawlJobProgress, parseCrawlJob, type CrawlProgressEvent } from "./crawl-progress";
+import { describeCrawlFailure } from "./crawl-failure";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -636,11 +637,13 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
         </div>
       )}
 
-      {/* Error banner */}
       {error && (
-        <div className="flex items-start gap-3 p-4 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
-          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-          <span>{error}</span>
+        <div role="alert" className="flex items-start gap-3 rounded-lg border border-red-500/30 bg-red-500/5 p-4 text-sm">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+          <div className="min-w-0 space-y-1">
+            <p className="font-semibold text-foreground">{describeCrawlFailure(error).title}</p>
+            <p className="text-muted-foreground">{describeCrawlFailure(error).description}</p>
+          </div>
         </div>
       )}
 

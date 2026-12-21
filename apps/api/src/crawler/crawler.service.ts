@@ -7,6 +7,7 @@ import { TriggerCrawlDto } from "./dto/trigger-crawl.dto";
 import { RobotsParser } from "./utils/robots-parser";
 import { SitemapParser } from "./utils/sitemap-parser";
 import { DomExtractor, ExtractedPageData } from "./utils/dom-extractor";
+import { crawlFailureMessage } from "./crawl-failure";
 import { chromium, Browser, BrowserContext, Page as PlaywrightPage } from "playwright";
 import { InjectQueue } from "@nestjs/bullmq";
 import { Queue } from "bullmq";
@@ -1038,18 +1039,19 @@ export class CrawlerService {
     } catch (crawlError) {
       const errMsg = (crawlError as Error).message || "Unknown crawl error";
       this.logger.error(`Crawl job ${crawlJobId} failed: ${errMsg}`, (crawlError as Error).stack);
+      const publicMessage = crawlFailureMessage(crawlError);
 
       await this.prisma.crawlJob.update({
         where: { id: crawlJobId },
         data: {
           status: "failed",
           completedAt: new Date(),
-          errorLog: errMsg,
+          errorLog: publicMessage,
         },
       });
 
       if (this.crawlerGateway?.server) {
-        this.crawlerGateway.broadcastCrawlFailed(crawlJobId, projectId, errMsg);
+        this.crawlerGateway.broadcastCrawlFailed(crawlJobId, projectId, publicMessage);
       }
       if (onProgress) {
         onProgress({
@@ -1059,7 +1061,7 @@ export class CrawlerService {
           pagesDiscovered: 0,
           pagesCrawled: 0,
           pagesSkipped: 0,
-          error: errMsg,
+          error: publicMessage,
         });
       }
 
