@@ -1,5 +1,5 @@
 import { ScheduledWorkService } from "./scheduled-work.service";
-import { Processor, WorkerHost, InjectQueue } from "@nestjs/bullmq";
+import { Processor, WorkerHost, InjectQueue, OnWorkerEvent } from "@nestjs/bullmq";
 import { Logger, Optional } from "@nestjs/common";
 import { Job, Queue } from "bullmq";
 import { QUEUES } from "../queue/queue.constants";
@@ -30,6 +30,11 @@ export class SchedulingProcessor extends WorkerHost {
     private readonly scheduledWork?: ScheduledWorkService,
   ) {
     super();
+  }
+
+  @OnWorkerEvent("error")
+  onWorkerError(err: Error) {
+    this.logger.error(`Schedule worker Redis error: ${err.message}`);
   }
 
   async process(job: Job<ScheduleJobPayload>): Promise<any> {

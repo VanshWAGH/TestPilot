@@ -22,15 +22,20 @@ export class StorageService implements OnModuleInit {
       process.env.SUPABASE_STORAGE_BUCKET || "testpilot-artifacts";
     this.localDir = path.resolve(process.cwd(), ".storage");
 
-    const supabaseUrl = process.env.SUPABASE_URL;
-    const supabaseKey =
-      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
+    const storageProvider = (process.env.STORAGE_PROVIDER || "").trim().toLowerCase();
+    const supabaseUrl = process.env.SUPABASE_URL?.trim();
+    const supabaseKey = (
+      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY
+    )?.trim();
+    const isValidJwt = Boolean(supabaseKey && supabaseKey.startsWith("eyJ") && supabaseKey.split(".").length === 3);
 
     if (
+      storageProvider !== "local" &&
       supabaseUrl &&
       !supabaseUrl.includes("your-project") &&
       supabaseKey &&
-      !supabaseKey.includes("your_supabase")
+      !supabaseKey.includes("your_supabase") &&
+      isValidJwt
     ) {
       this.supabase = createClient(supabaseUrl, supabaseKey, {
         auth: { persistSession: false },
@@ -40,8 +45,8 @@ export class StorageService implements OnModuleInit {
       );
     } else {
       this.isLocalFallback = true;
-      this.logger.warn(
-        `Supabase Storage credentials not configured. Running in Local Disk Fallback mode (Storage Dir: ${this.localDir})`
+      this.logger.log(
+        `Running StorageService in Local Disk mode (Storage Dir: ${this.localDir})`
       );
     }
   }

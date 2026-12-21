@@ -1,4 +1,4 @@
-import { Processor, WorkerHost } from "@nestjs/bullmq";
+import { OnWorkerEvent, Processor, WorkerHost } from "@nestjs/bullmq";
 import { Logger } from "@nestjs/common";
 import { Job } from "bullmq";
 import { QUEUES } from "../queue/queue.constants";
@@ -11,6 +11,11 @@ export class HealingProcessor extends WorkerHost {
 
   constructor(private readonly healingService: HealingService) {
     super();
+  }
+
+  @OnWorkerEvent("error")
+  onWorkerError(err: Error) {
+    this.logger.error(`Healing worker Redis error: ${err.message}`);
   }
 
   async process(job: Job<HealingJobData>): Promise<any> {

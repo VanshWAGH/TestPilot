@@ -1,5 +1,5 @@
 # Render Blueprint — Free Tier Docker Deployment for TestPilot API
-# Pair with Vercel (free) for @testpilot/web, Supabase (free) for PostgreSQL/Storage,
+# Pair with Vercel (free) for @testpilot/web, Neon (free) for PostgreSQL,
 # and Upstash (free) for Redis. Render provides automatic HTTPS/SSL & custom domains.
 services:
   - type: web
@@ -24,12 +24,8 @@ services:
         sync: false
       - key: REDIS_URL
         sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: SUPABASE_STORAGE_BUCKET
-        value: testpilot-artifacts
+      - key: STORAGE_PROVIDER
+        value: local
       - key: CREDENTIAL_ENCRYPTION_KEY
         generateValue: true
       - key: AUTH_SECRET
