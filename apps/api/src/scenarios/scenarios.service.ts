@@ -242,11 +242,12 @@ export class ScenariosService {
     return this.pageObjectGenerator.generatePageObject(pageModel);
   }
 
-  async listTestFiles(projectId: string) {
+  async listTestFiles(projectId: string, onlyApproved = false) {
     return await this.prisma.testFile.findMany({
       where: {
         scenario: {
           projectId,
+          ...(onlyApproved ? { status: "approved" } : {}),
         },
       },
       include: {
@@ -324,12 +325,13 @@ export class ScenariosService {
       throw new NotFoundException(`Project ${projectId} not found`);
     }
 
-    // 1. Fetch all generated test files
-    const testFiles = await this.listTestFiles(projectId);
+    // 1. Fetch generated files for currently approved scenarios only
+    const testFiles = await this.listTestFiles(projectId, true);
 
-    // 2. Generate Page Objects for all pages
+    // 2. Generate page objects used by approved scenarios
     const pageObjects = [];
-    for (const page of project.pages) {
+    const approvedPageIds = new Set(testFiles.map((file) => file.scenario.pageId).filter(Boolean));
+    for (const page of project.pages.filter((page) => approvedPageIds.has(page.id))) {
       try {
         const po = await this.getPageObject(projectId, page.id);
         pageObjects.push(po);

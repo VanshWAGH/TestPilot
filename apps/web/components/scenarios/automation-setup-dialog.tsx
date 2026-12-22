@@ -55,7 +55,7 @@ export function AutomationSetupDialog({ projectId, projectName, open, onOpenChan
     setGenerating(true); setError("");
     try {
       const res = await fetch("/api/scenarios/projects/" + projectId + "/code/generate", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ onlyApproved: false })
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ onlyApproved: true })
       });
       if (!res.ok) throw new Error("Test generation failed. Review your scenarios and retry.");
       await load();
