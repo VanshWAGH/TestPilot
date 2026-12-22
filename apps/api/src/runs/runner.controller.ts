@@ -6,6 +6,7 @@ import {
   Body,
   Param,
   Query,
+  Req,
   UseGuards,
   ParseUUIDPipe,
   HttpCode,
@@ -48,8 +49,13 @@ export class RunnerController {
   async triggerRun(
     @Param("projectId", ParseUUIDPipe) projectId: string,
     @Body() dto: TriggerRunDto,
+    @Req() req?: any,
   ) {
-    return this.runnerService.triggerRun(projectId, dto);
+    return this.runnerService.triggerRun(
+      projectId,
+      dto,
+      req?.auth?.githubAccessToken,
+    );
   }
 
   /**

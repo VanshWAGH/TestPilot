@@ -9,6 +9,7 @@ export interface SessionUser {
   email: string;
   name: string;
   avatarUrl?: string;
+  githubAccessToken?: string;
   iat?: number;
   exp?: number;
 }

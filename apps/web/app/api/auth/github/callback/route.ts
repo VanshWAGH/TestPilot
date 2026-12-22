@@ -115,6 +115,7 @@ export async function GET(req: NextRequest) {
       email: primaryEmail,
       name: ghUser.name || ghUser.login,
       avatarUrl: ghUser.avatar_url || undefined,
+      githubAccessToken: tokenData.access_token,
     });
 
     const response = NextResponse.redirect(new URL("/", origin));
