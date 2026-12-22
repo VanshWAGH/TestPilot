@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { buildSetupBundle, compareSetupFile } from "./setup-bundle";
+import { createSetupZip } from "./setup-zip";
+
+describe("setup bundle", () => {
+  it("includes runnable scaffolding and preserves workflow expressions", () => {
+    const result = buildSetupBundle({
+      testFiles: [{ testFilePath: "tests/example.spec.ts", testContent: "test('example', () => {});" }],
+      config: { content: "export default {};" }
+    });
+    expect(result.issues).toEqual([]);
+    const manifest = JSON.parse(result.files.find(f => f.path === "package.json")!.content);
+    expect(manifest.devDependencies["@playwright/test"]).toBeTruthy();
+    const workflow = result.files.find(f => f.path === ".github/workflows/regression.yml")!.content;
+    expect(workflow).toContain("${{ inputs.run_id }}");
+    expect(workflow).toContain('${args[@]}');
+    expect(workflow).toContain("run-name: TestPilot ${{ inputs.run_id }}");
+    expect(workflow).toContain("name: test-results-json-${{ inputs.run_id }}");
+    expect(workflow).toContain("name: playwright-report-${{ inputs.run_id }}");
+    expect(workflow).toContain("path: playwright-report/results.json");
+    expect(result.files.find(f => f.path === "scripts/validate-setup.cjs")?.content).toContain("--run-browser");
+  });
+  it("flags missing specs and duplicate or invalid paths", () => {
+    const result = buildSetupBundle({ testFiles: [
+      { testFilePath: "../bad.ts", testContent: "x" },
+      { testFilePath: "tests/a.ts", testContent: "a" },
+      { testFilePath: "tests/a.ts", testContent: "b" }
+    ] });
+    expect(result.issues).toHaveLength(3);
+    expect(buildSetupBundle({}).issues).toContain("Generate test code for at least one scenario first.");
+  });
+  it("compares existing files without treating line endings as changes", () => {
+    const file = { path: "a.ts", content: "one\ntwo" };
+    expect(compareSetupFile(file)).toBe("unchecked");
+    expect(compareSetupFile(file, new Map())).toBe("new");
+    expect(compareSetupFile(file, new Map([["a.ts", "one\r\ntwo"]]))).toBe("unchanged");
+    expect(compareSetupFile(file, new Map([["a.ts", "other"]]))).toBe("different");
+  });
+  it("exports ZIP headers", async () => {
+    const bytes = new Uint8Array(await createSetupZip([{ path: "a.txt", content: "hello" }]).arrayBuffer());
+    expect(Array.from(bytes.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    expect(Array.from(bytes.slice(-22, -18))).toEqual([0x50, 0x4b, 0x05, 0x06]);
+  });
+  it("applies target and browser choices and reports missing projects", () => {
+    const bundle = {
+      testFiles: [{ testFilePath: "tests/a.spec.ts", testContent: "test('a', () => {});" }],
+      config: { content: "export default {\n  baseURL: 'https://old.example',\n  projects: [{ name: 'firefox' }]\n};" }
+    };
+    const result = buildSetupBundle(bundle, { baseUrl: "https://example.com", browser: "firefox" });
+    expect(result.issues).toEqual([]);
+    expect(result.files.find(f => f.path === "playwright.config.ts")?.content).toContain('"https://example.com"');
+    expect(result.files.find(f => f.path === ".github/workflows/regression.yml")?.content).toContain("default: firefox");
+    expect(buildSetupBundle(bundle, { browser: "chromium" }).issues).toContain("The selected browser is missing from the generated Playwright configuration.");
+  });
+});

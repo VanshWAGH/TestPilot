@@ -213,9 +213,9 @@ export class ArtifactImportService {
 
     // Look for report & artifacts zip
     const reportArtifact = artifactsData.artifacts.find(
-      (a) =>
-        a.name.startsWith("playwright-report") ||
-        a.name.startsWith("test-results"),
+      (a) => a.name.startsWith("playwright-report"),
+    ) ?? artifactsData.artifacts.find(
+      (a) => a.name.startsWith("test-results") && !a.name.startsWith("test-results-json"),
     );
 
     if (!reportArtifact) {

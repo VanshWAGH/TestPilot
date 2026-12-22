@@ -25,6 +25,7 @@ import { FlakyTestsCard } from "./flaky-tests-card";
 import { RunStatusBadge } from "./run-status-badge";
 import { useRunSocket } from "@/hooks/use-run-socket";
 import type { RunListItem, ProjectOption } from "./types";
+import { githubActionsUrl } from "@/lib/github-actions-url";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -85,6 +86,15 @@ export function RunsDashboard({ initialProjects, openTrigger = false }: RunsDash
   const [isLoading, setIsLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [showTriggerDialog, setShowTriggerDialog] = useState(openTrigger);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get("projectId");
+    if (requested && initialProjects.some(project => project.id === requested)) {
+      setSelectedProjectId(requested);
+      if (params.get("trigger") === "1") setShowTriggerDialog(true);
+    }
+  }, [initialProjects]);
 
   // ─── WebSocket auto-refresh (Task 3.13) ────────────────────────────────────
   useRunSocket({
@@ -436,9 +446,9 @@ export function RunsDashboard({ initialProjects, openTrigger = false }: RunsDash
 
                   {/* GHA Link */}
                   <div onClick={(e) => e.stopPropagation()}>
-                    {(run as any).githubWorkflowRunId ? (
+                    {githubActionsUrl(activeProject?.githubTestRepo, run.githubWorkflowRunId) ? (
                       <a
-                        href={`https://github.com/actions/runs/${(run as any).githubWorkflowRunId}`}
+                        href={githubActionsUrl(activeProject?.githubTestRepo, run.githubWorkflowRunId)!}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-[10px] text-primary hover:underline"

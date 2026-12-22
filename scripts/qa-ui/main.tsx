@@ -7,10 +7,12 @@ import { ProjectsWorkspace } from "@/components/projects/projects-workspace";
 import { WorkspaceView } from "@/components/workspace/workspace-view";
 import { CrawlerDashboard } from "@/components/crawler/crawler-dashboard";
 import { RunDetailView } from "@/components/runs/run-detail";
+import { AutomationSetupDialog } from "@/components/scenarios/automation-setup-dialog";
 import { Toaster } from "sonner";
 const path = window.location.pathname;
 const id = new URLSearchParams(window.location.search).get("projectId");
 const views: Record<string, React.ReactNode> = {
+  "/publish-setup": <AutomationSetupDialog projectId="11111111-1111-4111-8111-111111111111" projectName="Storefront QA" open={true} onOpenChange={() => {}} />,
   "/": <WorkspaceOverview />, "/projects": <ProjectsWorkspace />,
   "/projects/new": <div className="space-y-6"><h1 className="text-3xl font-bold">Create a project</h1><ProjectWizard /></div>,
   "/crawler": <CrawlerDashboard projectId={id} />,

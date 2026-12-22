@@ -116,7 +116,7 @@ describe("RunnerService", () => {
       mockPrisma.testRun.create.mockResolvedValue(makeRun());
       mockOctokit.rest.actions.createWorkflowDispatch.mockResolvedValue({});
       mockOctokit.rest.actions.listWorkflowRuns.mockResolvedValue({
-        data: { workflow_runs: [{ id: 99999 }] },
+        data: { workflow_runs: [{ id: 99999, display_title: "TestPilot run-1" }] },
       });
       mockPrisma.testRun.update.mockResolvedValue(makeRun({ status: "in_progress", githubWorkflowRunId: "99999" }));
 

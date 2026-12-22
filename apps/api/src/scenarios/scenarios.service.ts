@@ -15,6 +15,7 @@ import { BatchApproveScenariosDto } from "./dto/batch-approve-scenarios.dto";
 import { TemplateLibraryService } from "./templates/template-library.service";
 import { DryRunValidationService } from "./dry-run-validation.service";
 import { Prisma } from "@testpilot/db";
+import { validateSetupFiles } from "./setup-validation";
 
 @Injectable()
 export class ScenariosService {
@@ -389,6 +390,12 @@ export class ScenariosService {
   }
 
   // ─── Task 2.15: Dry-Run Validation ──────────────────────────────────────────
+
+  async validateSetup(projectId: string, files: unknown) {
+    const project = await this.prisma.project.findUnique({ where: { id: projectId }, select: { id: true } });
+    if (!project) throw new NotFoundException("Project not found");
+    return validateSetupFiles(files, this.dryRunValidator);
+  }
 
   async validateTests(
     projectId: string,
