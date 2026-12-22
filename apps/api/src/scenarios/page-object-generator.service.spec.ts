@@ -78,6 +78,25 @@ describe("PageObjectGeneratorService", () => {
     expect(verification.errors).toHaveLength(0);
   });
 
+  it("generates valid identifiers and string literals from unusual page data", () => {
+    const page = {
+      ...mockPageModel,
+      page: { ...mockPageModel.page, title: "123 Results", route: "/a\\b/'quoted'\nnext" },
+      elements: [
+        { ...mockPageModel.elements[0], testId: "123 item", accessibleName: "123 item" },
+        { ...mockPageModel.elements[1], testId: "", elementRole: "button", accessibleName: "Save \"now\"\nnext" },
+        { ...mockPageModel.elements[2], testId: "page", primaryLocator: "a[href='x']" },
+        { ...mockPageModel.elements[2], id: "el-4", testId: "constructor" },
+        { ...mockPageModel.elements[2], id: "el-5", testId: "a\"b\\c" },
+      ],
+    };
+    const result = service.generatePageObject(page);
+    expect(result.className).toBe("Page123ResultsPage");
+    expect(result.content).toContain("readonly element123ItemInput: Locator");
+    expect(result.content).toContain("readonly page_1: Locator");
+    expect(service.verifyTypeScript(result.content, result.fileName)).toEqual({ isValid: true, errors: [] });
+  });
+
   it("handles edge cases in class naming and route slugification", () => {
     expect(service.sanitizeClassName("")).toBe("DefaultPage");
     expect(service.sanitizeClassName("/checkout-step-one.html")).toBe("CheckoutStepOneHtmlPage");

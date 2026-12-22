@@ -63,7 +63,7 @@ export class PageObjectGeneratorService {
     isInput: boolean;
     isButton: boolean;
   }> {
-    const usedNames = new Set<string>();
+    const usedNames = new Set<string>(["page", "path", "constructor", "goto", "expectLoaded", "waitForElement", "fillField"]);
     const result: Array<{
       propName: string;
       description: string;
@@ -114,13 +114,14 @@ export class PageObjectGeneratorService {
       // Best locator expression
       let locatorExpr: string;
       if (el.testId) {
-        locatorExpr = `page.locator('[data-test="${this.escapeQuotes(el.testId)}"]')`;
+        const selector = '[data-test="' + el.testId.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n\f]/g, " ") + '"]';
+        locatorExpr = `page.locator(${JSON.stringify(selector)})`;
       } else if (el.elementRole && el.accessibleName) {
-        locatorExpr = `page.getByRole('${this.escapeQuotes(el.elementRole)}' as any, { name: '${this.escapeQuotes(el.accessibleName)}' })`;
+        locatorExpr = `page.getByRole(${JSON.stringify(el.elementRole)} as any, { name: ${JSON.stringify(el.accessibleName)} })`;
       } else if (el.primaryLocator) {
-        locatorExpr = `page.locator('${this.escapeQuotes(el.primaryLocator)}')`;
+        locatorExpr = `page.locator(${JSON.stringify(el.primaryLocator)})`;
       } else {
-        locatorExpr = `page.locator('${this.escapeQuotes(el.domPath)}')`;
+        locatorExpr = `page.locator(${JSON.stringify(el.domPath)})`;
       }
 
       result.push({
@@ -164,7 +165,7 @@ export class PageObjectGeneratorService {
  */
 export class ${className} {
   readonly page: Page;
-  readonly path: string = '${this.escapeQuotes(route || "/")}';
+  readonly path: string = ${JSON.stringify(route || "/")};
 
   // --- Locators ---
 ${locatorDeclarations || "  // No static locators extracted"}
@@ -186,7 +187,7 @@ ${locatorInitializations || "    // No locators initialized"}
    * Asserts that the page route is active and loaded.
    */
   async expectLoaded() {
-    await expect(this.page).toHaveURL(new RegExp('${this.escapeRegex(route || "/")}'));
+    await expect(this.page).toHaveURL(new RegExp(${JSON.stringify(this.escapeRegex(route || "/"))}));
   }
 
   /**
@@ -225,7 +226,8 @@ ${
       .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
       .join("");
 
-    return camel.endsWith("Page") ? camel : `${camel}Page`;
+    const identifier = /^\d/.test(camel) ? "Page" + camel : camel;
+    return identifier.endsWith("Page") ? identifier : `${identifier}Page`;
   }
 
   sanitizeFileSlug(raw: string): string {
@@ -249,13 +251,9 @@ ${
 
     if (words.length === 0) return "element";
 
-    return (
-      words[0].toLowerCase() +
-      words
-        .slice(1)
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-        .join("")
-    );
+    const name = words[0].toLowerCase() + words.slice(1)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join("");
+    return /^\d/.test(name) ? "element" + name : name;
   }
 
   private escapeQuotes(str: string): string {
