@@ -175,8 +175,9 @@ export class RunnerController {
   async syncArtifacts(
     @Param("projectId", ParseUUIDPipe) projectId: string,
     @Param("runId", ParseUUIDPipe) runId: string,
+    @Req() req?: any,
   ) {
-    return this.runnerService.syncArtifactsFromGha(projectId, runId);
+    return this.runnerService.syncArtifactsFromGha(projectId, runId, req?.auth?.githubAccessToken);
   }
 
   /**

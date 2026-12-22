@@ -376,6 +376,16 @@ export class ScenariosController {
 
   // ─── POST /projects/:projectId/tests/dry-run (Task 2.15) ────────────────────
 
+  @Post("projects/:projectId/setup/validate")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Statically validate the proposed setup files" })
+  async validateSetup(
+    @Param("projectId", ParseUUIDPipe) projectId: string,
+    @Body() body: { files?: unknown },
+  ) {
+    return this.scenariosService.validateSetup(projectId, body?.files);
+  }
+
   @Post("projects/:projectId/tests/dry-run")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

@@ -1,0 +1,175 @@
+export interface SetupFile { path: string; content: string }
+export interface SuiteBundle {
+  baseUrl?: string;
+  testFiles?: Array<{ testFilePath: string; testContent: string }>;
+  pageObjects?: Array<{ filePath?: string; className: string; content: string }>;
+  fixtures?: { fixtureFilePath?: string; fixtureContent?: string; authSetupFilePath?: string; authSetupContent?: string };
+  config?: { filePath?: string; content?: string };
+}
+
+export interface SetupOptions { baseUrl?: string; browser?: "chromium" | "firefox" | "webkit" | "all" }
+
+export function buildSetupBundle(bundle: SuiteBundle, options: SetupOptions = {}): { files: SetupFile[]; issues: string[] } {
+  const files: SetupFile[] = [];
+  const issues: string[] = [];
+  const add = (path: string, content?: string) => {
+    if (!content) return;
+    const normalized = path.replace(/\\/g, "/").replace(/^\.\//, "");
+    if (!normalized || normalized.startsWith("/") || normalized.split("/").some(p => p === ".." || !p)) {
+      issues.push("A generated file has an invalid path.");
+      return;
+    }
+    if (files.some(f => f.path === normalized)) {
+      issues.push("Duplicate file path: " + normalized);
+      return;
+    }
+    files.push({ path: normalized, content });
+  };
+  for (const f of bundle.testFiles || []) add(f.testFilePath, f.testContent);
+  for (const f of bundle.pageObjects || []) add(f.filePath || "pages/" + f.className + ".page.ts", f.content);
+  if (bundle.fixtures?.fixtureContent) add(bundle.fixtures.fixtureFilePath || "fixtures/index.ts", bundle.fixtures.fixtureContent);
+  if (bundle.fixtures?.authSetupContent) add(bundle.fixtures.authSetupFilePath || "tests/auth.setup.ts", bundle.fixtures.authSetupContent);
+  if (bundle.config?.content) {
+    const config = options.baseUrl ? bundle.config.content.replace(/^(\s*baseURL:).*$/m, (_, prefix: string) => prefix + " process.env.BASE_URL || " + JSON.stringify(options.baseUrl) + ",") : bundle.config.content;
+    add(bundle.config.filePath || "playwright.config.ts", config);
+  }
+  if (!bundle.testFiles?.length) issues.push("Generate test code for at least one scenario first.");
+  if (!bundle.config?.content) issues.push("Playwright configuration is missing. Refresh the suite bundle.");
+  add("package.json", JSON.stringify({
+    name: "testpilot-playwright-suite", version: "1.0.0", private: true,
+    scripts: { test: "playwright test", "test:list": "playwright test --list", typecheck: "tsc --noEmit", "validate:setup": "node scripts/validate-setup.cjs" },
+    devDependencies: { "@playwright/test": "^1.50.0", "@types/node": "^22.0.0", typescript: "^5.6.3" }
+  }, null, 2) + "\n");
+  add("tsconfig.json", JSON.stringify({
+    compilerOptions: { target: "ES2022", module: "CommonJS", moduleResolution: "node", esModuleInterop: true, strict: true, skipLibCheck: true },
+    include: ["**/*.ts"], exclude: ["node_modules", "playwright-report", "test-results"]
+  }, null, 2) + "\n");
+  add("scripts/validate-setup.cjs", `const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const args = process.argv.slice(2);
+if (args.some(arg => arg !== "--run-browser")) {
+  console.error("Usage: npm run validate:setup [-- --run-browser]");
+  process.exit(1);
+}
+const tsc = require.resolve("typescript/bin/tsc");
+const playwright = path.join(path.dirname(require.resolve("@playwright/test/package.json")), "cli.js");
+const checks = [
+  ["TypeScript", [tsc, "--noEmit"]],
+  ["Playwright discovery", [playwright, "test", "--list"]],
+];
+if (args.includes("--run-browser")) checks.push(["Browser tests", [playwright, "test"]]);
+else console.log("Browser tests are skipped. Add --run-browser to execute them.");
+
+for (const [name, command] of checks) {
+  console.log("\\nChecking " + name);
+  const started = Date.now();
+  const result = spawnSync(process.execPath, command, {
+    stdio: "inherit", env: process.env, timeout: name === "Browser tests" ? 300000 : 120000
+  });
+  const duration = ((Date.now() - started) / 1000).toFixed(1) + "s";
+  if (result.error || result.status !== 0) {
+    console.error(name + " failed after " + duration + ". " + (result.error?.message || "Review the output above."));
+    process.exit(result.status || 1);
+  }
+  console.log(name + " passed in " + duration);
+}
+console.log("\\nRequested checks passed.");
+`);
+  add(".gitignore", "node_modules/\nplaywright-report/\ntest-results/\n.env\n");
+  add(".github/workflows/regression.yml", `name: TestPilot Playwright Regression
+run-name: TestPilot \${{ inputs.run_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+        type: string
+      environment:
+        default: staging
+        type: string
+      test_tags:
+        default: ""
+        type: string
+      browser:
+        default: chromium
+        type: choice
+        options: [chromium, firefox, webkit, all]
+jobs:
+  playwright-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - name: Install browsers
+        env:
+          BROWSER: \${{ inputs.browser }}
+        run: |
+          case "$BROWSER" in
+            chromium|firefox|webkit) npx playwright install --with-deps "$BROWSER" ;;
+            all) npx playwright install --with-deps ;;
+            *) exit 1 ;;
+          esac
+      - name: Run tests
+        env:
+          BROWSER: \${{ inputs.browser }}
+          TEST_TAGS: \${{ inputs.test_tags }}
+          TESTPILOT_RUN_ID: \${{ inputs.run_id }}
+          TESTPILOT_ENV: \${{ inputs.environment }}
+        run: |
+          args=()
+          if [ "$BROWSER" != "all" ]; then args+=("--project=$BROWSER"); fi
+          if [ -n "$TEST_TAGS" ]; then args+=("--grep" "$TEST_TAGS"); fi
+          npx playwright test "\${args[@]}"
+      - name: Upload JSON results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-json-\${{ inputs.run_id }}
+          path: playwright-report/results.json
+          if-no-files-found: warn
+      - name: Upload reports and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-\${{ inputs.run_id }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+`);
+  if (options.browser && options.browser !== "all" && bundle.config?.content && !new RegExp("name:\\s*['\\x22]" + options.browser + "['\\x22]").test(bundle.config.content)) {
+    issues.push("The selected browser is missing from the generated Playwright configuration.");
+  }
+  if (options.browser) {
+    const workflow = files.find(f => f.path === ".github/workflows/regression.yml");
+    if (workflow) workflow.content = workflow.content.replace("default: chromium", "default: " + options.browser);
+  }
+  add("TESTPILOT-SETUP.md", `# TestPilot suite setup
+
+1. Review the files before copying them into your test repository. Merge existing files manually.
+2. Run npm install to create package-lock.json and commit the lockfile.
+3. Run npx playwright install for the browsers you need.
+4. Run npm run typecheck and npm run test:list.
+5. Run npm test when the target application is available.
+6. Run npm run validate:setup for TypeScript and Playwright discovery checks.
+7. To execute browser tests, install the selected browsers and run npm run validate:setup -- --run-browser.
+8. The regression workflow can be run from the repository's Actions page.
+
+The generated configuration uses BASE_URL to override the target URL. Check project-specific fixtures and environment values before running. The workflow expects the browser project names in playwright.config.ts to match the selected browser.
+`);
+  return { files, issues };
+}
+
+export type FileComparison = "unchecked" | "new" | "unchanged" | "different";
+export function compareSetupFile(file: SetupFile, existing?: Map<string, string>): FileComparison {
+  if (!existing) return "unchecked";
+  if (!existing.has(file.path)) return "new";
+  const normalize = (value: string) => value.split(String.fromCharCode(13, 10)).join(String.fromCharCode(10));
+  return normalize(existing.get(file.path) || "") === normalize(file.content) ? "unchanged" : "different";
+}

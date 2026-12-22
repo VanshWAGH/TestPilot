@@ -30,6 +30,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { FailureDetailDialog } from "./failure-detail-dialog";
 import { RunStatusBadge } from "./run-status-badge";
+import { githubActionsUrl } from "@/lib/github-actions-url";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -103,6 +104,7 @@ export function RunDetailView({ runId }: RunDetailProps) {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      setError(null);
       setRun(data);
     } catch (err: any) {
       setError(err.message || "Failed to load run details.");
@@ -135,6 +137,19 @@ export function RunDetailView({ runId }: RunDetailProps) {
       setIsPolling(false);
     };
   }, [run?.status, fetchRun]);
+
+  // Allow a short window for reports arriving after the run has ended.
+  const resultCount = run?.results?.length || 0;
+  const runStatus = run?.status;
+  useEffect(() => {
+    if (resultCount > 0 || !["passed", "failed", "completed"].includes(runStatus)) return;
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      if (++attempts >= 6) window.clearInterval(timer);
+      void fetchRun();
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [runStatus, resultCount, fetchRun]);
 
   // Handle Sync Artifacts (Task 3.4)
   const handleSyncArtifacts = async () => {
@@ -212,6 +227,7 @@ export function RunDetailView({ runId }: RunDetailProps) {
     );
   }
 
+  const actionsUrl = githubActionsUrl(run.project?.githubTestRepo, run.githubWorkflowRunId);
   const statusCfg = STATUS_CONFIG[run.status] ?? STATUS_CONFIG.queued;
   const StatusIcon = statusCfg.icon;
   const total = run.total ?? run.totalTests ?? 0;
@@ -222,6 +238,12 @@ export function RunDetailView({ runId }: RunDetailProps) {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
+      {run.status === "cancelled" && !run.githubWorkflowRunId && (
+        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
+          <p className="font-semibold">No GitHub workflow run was linked</p>
+          <p className="mt-1 text-muted-foreground">If GitHub started the workflow, check that regression.yml sets its run-name to TestPilot followed by the run_id input. Use the workflow from Set up test automation and dispatch again.</p>
+        </div>
+      )}
       {/* ─── Breadcrumb & Actions Bar ────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
@@ -252,9 +274,9 @@ export function RunDetailView({ runId }: RunDetailProps) {
               Checking for updates…
             </span>
           )}
-          {run.githubWorkflowRunId && (
+          {actionsUrl && (
             <a
-              href={`https://github.com/actions/runs/${run.githubWorkflowRunId}`}
+              href={actionsUrl}
               target="_blank"
               rel="noreferrer"
             >
@@ -410,9 +432,20 @@ export function RunDetailView({ runId }: RunDetailProps) {
         </div>
 
         {results.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2 text-muted-foreground">
-            <CheckCircle2 className="w-8 h-8 opacity-30" />
-            <p className="text-xs">No matching test results found</p>
+          <div className="flex flex-col items-center justify-center gap-2 px-4 py-16 text-center text-muted-foreground">
+            <AlertTriangle className="h-8 w-8 opacity-50" />
+            <p className="text-sm font-medium text-foreground">
+              {(run.results?.length || 0) > 0 ? "No results match the filters" :
+                ["queued", "in_progress"].includes(run.status) ? "Waiting for test results" : "No test report imported"}
+            </p>
+            <p className="max-w-md text-xs">
+              {(run.results?.length || 0) > 0 ? "Clear the search or status filter to see all results." :
+                ["queued", "in_progress"].includes(run.status) ? "Results will appear when the run reports them." :
+                "The run has ended without imported test results. Review the workflow job log and report artifacts, then refresh."}
+            </p>
+            {(run.results?.length || 0) === 0 && !["queued", "in_progress"].includes(run.status) && (
+              <Button variant="outline" size="sm" onClick={() => void fetchRun()}>Refresh results</Button>
+            )}
           </div>
         ) : (
           <div className="divide-y divide-border/60">

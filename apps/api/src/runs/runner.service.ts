@@ -225,12 +225,11 @@ export class RunnerService {
         event: "workflow_dispatch",
       });
 
-      if (data.workflow_runs.length > 0) {
-        // The most recent dispatch is first
-        const run = data.workflow_runs[0];
-        this.logger.log(
-          `Linked GHA run ${run.id} to TestRun ${testRunId}`,
-        );
+      const run = data.workflow_runs.find(
+        (candidate) => candidate.display_title === `TestPilot ${testRunId}`,
+      );
+      if (run) {
+        this.logger.log(`Linked GHA run ${run.id} to TestRun ${testRunId}`);
         return String(run.id);
       }
     } catch (err: any) {
@@ -253,10 +252,24 @@ export class RunnerService {
     userGitHubToken?: string,
   ): Promise<void> {
     if (!workflowRunId) {
-      this.logger.warn(
-        `No GHA run ID available for TestRun ${testRunId} — skipping polling`,
-      );
-      return;
+      const discoveryClient = this.getOctokit(userGitHubToken);
+      for (let attempt = 0; attempt < 8 && !workflowRunId; attempt++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        workflowRunId = await this.findLatestWorkflowRunId(discoveryClient, owner, repo, testRunId);
+      }
+      if (!workflowRunId) {
+        this.logger.warn(`Could not correlate GitHub run for TestRun ${testRunId}. Check the workflow run-name.`);
+        await this.prisma.testRun.update({
+          where: { id: testRunId },
+          data: { status: "cancelled", completedAt: new Date() },
+        });
+        this.runsGateway?.broadcastRunFailed("", testRunId, "Could not link the GitHub run. Set the workflow run-name to TestPilot followed by the run_id input.");
+        return;
+      }
+      await this.prisma.testRun.update({
+        where: { id: testRunId },
+        data: { githubWorkflowRunId: workflowRunId },
+      });
     }
 
     // Fetch projectId upfront for broadcast calls
@@ -363,6 +376,7 @@ export class RunnerService {
           owner,
           repo,
           Number(workflowRunId),
+          userGitHubToken,
         ).catch((err) =>
           this.logger.warn(
             `Artifact download error for TestRun ${testRunId}: ${err.message}`,
@@ -399,8 +413,9 @@ export class RunnerService {
     owner: string,
     repo: string,
     runId: number,
+    userGitHubToken?: string,
   ): Promise<void> {
-    const octokit = this.getOctokit();
+    const octokit = this.getOctokit(userGitHubToken);
     const { data } = await octokit.rest.actions.listWorkflowRunArtifacts({
       owner,
       repo,
@@ -488,7 +503,7 @@ export class RunnerService {
   /**
    * Triggers re-sync of artifacts from GitHub Actions for a given run.
    */
-  async syncArtifactsFromGha(projectId: string, runId: string) {
+  async syncArtifactsFromGha(projectId: string, runId: string, userGitHubToken?: string) {
     const run = await this.prisma.testRun.findFirst({
       where: { id: runId, projectId },
     });
@@ -510,6 +525,7 @@ export class RunnerService {
       owner,
       repo,
       Number(run.githubWorkflowRunId),
+      userGitHubToken,
     );
 
     return { success: true, testRunId: runId };
@@ -544,6 +560,7 @@ export class RunnerService {
     const run = await this.prisma.testRun.findFirst({
       where: { id: runId, projectId },
       include: {
+        project: { select: { githubTestRepo: true } },
         environment: { select: { id: true, name: true } },
         results: {
           select: {

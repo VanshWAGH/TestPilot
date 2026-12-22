@@ -28,6 +28,7 @@ import { ScenarioEditDialog, ScenarioItem } from "./scenario-edit-dialog";
 import { ScenarioGeneratorDialog } from "./scenario-generator-dialog";
 import { CodePreviewDialog } from "./code-preview-dialog";
 import { SuiteBundleDialog } from "./suite-bundle-dialog";
+import { AutomationSetupDialog } from "./automation-setup-dialog";
 import { CommitToGitHubDialog } from "./commit-to-github-dialog";
 import { RepoStatusCard } from "./repo-status-card";
 import { cn } from "cn";
@@ -63,6 +64,7 @@ export function ScenariosDashboard({
   const [editingScenario, setEditingScenario] = useState<ScenarioItem | null>(null);
   const [previewScenario, setPreviewScenario] = useState<ScenarioItem | null>(null);
   const [showSuiteBundle, setShowSuiteBundle] = useState(false);
+  const [showAutomationSetup, setShowAutomationSetup] = useState(false);
   const [showCommitDialog, setShowCommitDialog] = useState(false);
   const [showGeneratorDialog, setShowGeneratorDialog] = useState(false);
   const [isBatchUpdating, setIsBatchUpdating] = useState(false);
@@ -227,6 +229,13 @@ export function ScenariosDashboard({
                 ))}
               </select>
             </div>
+          )}
+
+          {(process.env.NEXT_PUBLIC_TEST_AUTOMATION_SETUP === "true" ||
+            (process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_TEST_AUTOMATION_SETUP !== "false")) && (
+            <Button size="sm" variant="outline" className="gap-2" onClick={() => setShowAutomationSetup(true)} disabled={!selectedProjectId}>
+              <FolderGit2 className="h-4 w-4" /> Set up test automation
+            </Button>
           )}
 
           <Button
@@ -512,6 +521,10 @@ export function ScenariosDashboard({
           onOpenChange={(open) => !open && setPreviewScenario(null)}
           onCodeGenerated={() => fetchScenarios()}
         />
+      )}
+
+      {activeProject && showAutomationSetup && (
+        <AutomationSetupDialog projectId={activeProject.id} projectName={activeProject.name} open={showAutomationSetup} onOpenChange={setShowAutomationSetup} />
       )}
 
       {/* ─── Suite Bundle Explorer Dialog (Task 2.10) ─────────────────────── */}

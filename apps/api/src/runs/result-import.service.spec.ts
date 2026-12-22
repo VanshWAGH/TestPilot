@@ -179,6 +179,18 @@ describe("ResultImportService", () => {
     vi.restoreAllMocks();
   });
 
+  it.skipIf(!process.env.TESTPILOT_SMOKE_REPORT)("imports a generated smoke report", async () => {
+    const { readFileSync } = await import("node:fs");
+    mockPrisma.testRun.findUnique.mockResolvedValue(makeMockTestRun());
+    mockPrisma.testResult.create.mockResolvedValue({ id: "smoke-result" });
+    mockPrisma.testRun.update.mockResolvedValue({});
+    const report = readFileSync(process.env.TESTPILOT_SMOKE_REPORT!, "utf8");
+    const summary = await service.importResults("run-1", report);
+    expect(summary.total).toBeGreaterThan(0);
+    expect(summary.passed).toBeGreaterThan(0);
+    expect(mockPrisma.testResult.create).toHaveBeenCalled();
+  });
+
   it("successfully parses Playwright JSON report and creates TestResult records", async () => {
     mockPrisma.testRun.findUnique.mockResolvedValue(makeMockTestRun());
     mockPrisma.testResult.create.mockResolvedValue({ id: "tr-1" });

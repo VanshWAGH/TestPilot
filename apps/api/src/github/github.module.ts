@@ -1,3 +1,5 @@
+import { SetupPublishingService } from "./setup-publishing.service";
+import { SetupPublishingController } from "./setup-publishing.controller";
 import { Module, forwardRef } from "@nestjs/common";
 import { GitHubController } from "./github.controller";
 import { GitHubService } from "./github.service";
@@ -18,8 +20,9 @@ import { AuditModule } from "../audit/audit.module";
     AuditModule,
     forwardRef(() => RunsModule),
   ],
-  controllers: [GitHubController],
+  controllers: [GitHubController, SetupPublishingController],
   providers: [
+    SetupPublishingService,
     GitHubService,
     GitCommitService,
     GitHubWebhookService,
