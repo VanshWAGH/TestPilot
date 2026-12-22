@@ -235,7 +235,9 @@ Rules:
 5. In each test, instantiate the page object: const ${this.toCamelCase(pageObject.className)} = new ${pageObject.className}(page);
 6. Implement all steps, preconditions, and assertions faithfully.
 7. Use async/await for all Playwright actions.
-8. Ensure 100% valid TypeScript syntax with no compilation errors.`;
+8. Ensure 100% valid TypeScript syntax with no compilation errors.
+9. Pass CSS selectors to page.locator and call Playwright locator methods directly. Never wrap a page.getByRole or page.getByTestId expression in page.locator.
+10. Avoid transient redirect URLs and session-specific query parameters in assertions.`;
 
     const userPrompt = `Generate a Playwright test specification (.spec.ts) for the following approved test scenario.
 
@@ -282,136 +284,113 @@ Write the full, production-ready ${scenario.title}.spec.ts test file.`;
 
   // ─── Deterministic Spec Generator (Reliable Fallback) ───────────────────────
 
-  generateDeterministicSpec(
-    scenario: any,
-    pageObject: GeneratedPageObject,
-  ): string {
+  generateDeterministicSpec(scenario: any, pageObject: GeneratedPageObject): string {
     const importPath = `../${pageObject.filePath.replace(/\.ts$/, "")}`;
     const pomVar = this.toCamelCase(pageObject.className);
     const steps: any[] = Array.isArray(scenario.steps) ? scenario.steps : [];
-    const assertions: any[] = Array.isArray(scenario.assertions)
-      ? scenario.assertions
-      : [];
-    const preconditions: string[] = Array.isArray(scenario.preconditions)
-      ? scenario.preconditions
-      : [];
-
-    const preconditionComments = preconditions
-      .map((p) => `    // Precondition: ${p}`)
-      .join("\n");
-
-    const stepCodeBlocks = steps
-      .map((st, idx) => {
-        const stepNum = st.stepNumber || idx + 1;
-        const desc = st.description || `Execute step ${stepNum}`;
-        const loc = st.locator ? `'${st.locator.replace(/'/g, "\\'")}'` : null;
-
-        let actionCode = "";
-        switch (st.action) {
-          case "navigate":
-            actionCode = `await ${pomVar}.goto();`;
-            break;
-          case "click":
-            actionCode = loc
-              ? `await page.locator(${loc}).click();`
-              : `// action: click`;
-            break;
-          case "fill":
-            actionCode = loc
-              ? `await page.locator(${loc}).fill('${(st.value || "").replace(/'/g, "\\'")}');`
-              : `// action: fill`;
-            break;
-          case "select":
-            actionCode = loc
-              ? `await page.locator(${loc}).selectOption('${(st.value || "").replace(/'/g, "\\'")}');`
-              : `// action: select`;
-            break;
-          case "check":
-            actionCode = loc
-              ? `await page.locator(${loc}).check();`
-              : `// action: check`;
-            break;
-          case "hover":
-            actionCode = loc
-              ? `await page.locator(${loc}).hover();`
-              : `// action: hover`;
-            break;
-          case "wait":
-            actionCode = `await page.waitForLoadState('networkidle');`;
-            break;
-          default:
-            actionCode = loc
-              ? `await page.locator(${loc}).click();`
-              : `// action: ${st.action}`;
-        }
-
-        return `    // Step ${stepNum}: ${desc}\n    ${actionCode}`;
-      })
-      .join("\n\n");
-
-    const assertionCodeBlocks = assertions
-      .map((as, idx) => {
-        const desc = as.description || `Verify assertion ${idx + 1}`;
-        const loc = as.locator ? `'${as.locator.replace(/'/g, "\\'")}'` : null;
-        const expected = as.expected
-          ? `'${as.expected.replace(/'/g, "\\'")}'`
-          : null;
-
-        let assertCode = "";
-        switch (as.type) {
-          case "visible":
-            assertCode = loc
-              ? `await expect(page.locator(${loc})).toBeVisible();`
-              : `// assert visible`;
-            break;
-          case "hidden":
-            assertCode = loc
-              ? `await expect(page.locator(${loc})).toBeHidden();`
-              : `// assert hidden`;
-            break;
-          case "text":
-            assertCode =
-              loc && expected
-                ? `await expect(page.locator(${loc})).toContainText(${expected});`
-                : `// assert text`;
-            break;
-          case "url":
-            assertCode = expected
-              ? `await expect(page).toHaveURL(new RegExp(${expected}));`
-              : `await expect(page).toHaveURL(new RegExp(${pomVar}.path));`;
-            break;
-          default:
-            assertCode = loc
-              ? `await expect(page.locator(${loc})).toBeVisible();`
-              : `// assert: ${as.type}`;
-        }
-
-        return `    // Assertion: ${desc}\n    ${assertCode}`;
-      })
-      .join("\n\n");
-
+    const assertions: any[] = Array.isArray(scenario.assertions) ? scenario.assertions : [];
+    const comment = (value: unknown) => String(value ?? "").replace(/[\r\n]/g, " ");
+    const preconditions = (Array.isArray(scenario.preconditions) ? scenario.preconditions : [])
+      .map((p: unknown) => `    // Precondition: ${comment(p)}`).join("\n");
+    const stepBlocks = steps.map((step, index) => {
+      const loc = this.locatorExpression(step.locator);
+      const value = JSON.stringify(String(step.value ?? ""));
+      let code: string;
+      if (step.locator && !loc && step.action !== "navigate" && step.action !== "wait") {
+        code = 'throw new Error("Unsupported Playwright locator. Review the scenario locator.");';
+      } else switch (step.action) {
+        case "navigate": code = `await ${pomVar}.goto();`; break;
+        case "wait": code = 'await page.waitForLoadState("networkidle");'; break;
+        case "fill": code = loc ? `await ${loc}.fill(${value});` : 'throw new Error("Missing fill locator.");'; break;
+        case "select": code = loc ? `await ${loc}.selectOption(${value});` : 'throw new Error("Missing select locator.");'; break;
+        case "check": code = loc ? `await ${loc}.check();` : 'throw new Error("Missing check locator.");'; break;
+        case "hover": code = loc ? `await ${loc}.hover();` : 'throw new Error("Missing hover locator.");'; break;
+        default: code = loc ? `await ${loc}.click();` : 'throw new Error("Missing action locator.");';
+      }
+      return `    // Step ${step.stepNumber || index + 1}: ${comment(step.description)}\n    ${code}`;
+    }).join("\n\n");
+    const assertionBlocks = assertions.map((assertion, index) => {
+      const loc = this.locatorExpression(assertion.locator);
+      const expected = JSON.stringify(String(assertion.expected ?? ""));
+      let code: string;
+      if (assertion.type === "url") {
+        const target = assertion.expected ? expected : `${pomVar}.path`;
+        code = ["/sorry/", "/captcha"].some(part => String(assertion.expected || "").toLowerCase().includes(part))
+          ? 'throw new Error("The crawl reached a challenge page. Review the target URL and recrawl before testing.");'
+          : `await expect(page).toHaveURL(url => url.pathname === new URL(${target}, "https://example.invalid").pathname);`;
+      } else if (!loc) {
+        code = 'throw new Error("Missing or unsupported assertion locator.");';
+      } else if (assertion.type === "hidden") {
+        code = `await expect(${loc}).toBeHidden();`;
+      } else if (assertion.type === "text") {
+        code = `await expect(${loc}).toContainText(${expected});`;
+      } else {
+        code = `await expect(${loc}).toBeVisible();`;
+      }
+      return `    // Assertion ${index + 1}: ${comment(assertion.description)}\n    ${code}`;
+    }).join("\n\n");
     return `import { test, expect } from '@playwright/test';
-import { ${pageObject.className} } from '${importPath}';
+import { ${pageObject.className} } from ${JSON.stringify(importPath)};
 
-test.describe('${this.escapeQuotes(scenario.title)}', () => {
+test.describe(${JSON.stringify(String(scenario.title || "Generated scenario"))}, () => {
   let ${pomVar}: ${pageObject.className};
-
   test.beforeEach(async ({ page }) => {
     ${pomVar} = new ${pageObject.className}(page);
-${preconditionComments || "    // No preconditions specified"}
+${preconditions || "    // No preconditions specified"}
     await ${pomVar}.goto();
   });
-
   test('should execute scenario successfully', async ({ page }) => {
-${stepCodeBlocks || "    // No steps defined"}
-
-${assertionCodeBlocks || "    // No assertions defined"}
+${stepBlocks || "    // No steps defined"}
+${assertionBlocks || "    // No assertions defined"}
   });
 });
 `;
   }
 
   // ─── Validation & Parsing ───────────────────────────────────────────────────
+
+  private locatorExpression(value: unknown): string | null {
+    if (typeof value !== "string" || !value.trim()) return null;
+    const locator = value.trim();
+    if (!locator.startsWith("page.")) return `page.locator(${JSON.stringify(locator)})`;
+    const source = ts.createSourceFile("locator.ts", "const locator = " + locator + ";", ts.ScriptTarget.Latest, true);
+    const statement = source.statements[0];
+    if (!statement || !ts.isVariableStatement(statement) || source.statements.length !== 1) return null;
+    const expression = statement.declarationList.declarations[0]?.initializer;
+    const methods = new Set(["locator", "getByRole", "getByText", "getByLabel", "getByPlaceholder", "getByTestId", "getByTitle", "getByAltText", "first", "last", "nth", "filter"]);
+    const literal = (node: ts.Node): boolean => {
+      if (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node) || ts.isRegularExpressionLiteral(node) ||
+        node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword || node.kind === ts.SyntaxKind.NullKeyword) return true;
+      if (ts.isObjectLiteralExpression(node)) return node.properties.every(p => ts.isPropertyAssignment(p) &&
+        (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && literal(p.initializer));
+      if (ts.isArrayLiteralExpression(node)) return node.elements.every(literal);
+      return false;
+    };
+    const validCall = (node: ts.Node): boolean => {
+      if (ts.isIdentifier(node)) return node.text === "page";
+      return ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+        methods.has(node.expression.name.text) && validCall(node.expression.expression) && node.arguments.every(literal);
+    };
+    if (!expression || !validCall(expression) || ts.transpileModule(source.text, { reportDiagnostics: true }).diagnostics?.length) return null;
+    let root = expression;
+    while (ts.isCallExpression(root) && ts.isPropertyAccessExpression(root.expression) && ts.isCallExpression(root.expression.expression)) {
+      root = root.expression.expression;
+    }
+    let result = expression.getText(source);
+    if (ts.isCallExpression(root) && ts.isPropertyAccessExpression(root.expression)) {
+      const method = root.expression.name.text;
+      const first = root.arguments[0];
+      if (method === "getByRole" && first && ts.isStringLiteralLike(first) && first.text === "a") {
+        const corrected = root.getText(source).replace(first.getText(source), JSON.stringify("link"));
+        result = result.replace(root.getText(source), corrected);
+      } else if (method === "getByTestId" && first && ts.isStringLiteralLike(first)) {
+        const id = JSON.stringify(first.text);
+        const selector = ["data-testid", "data-test", "data-cy"].map(attr => "[" + attr + "=" + id + "]").join(", ");
+        result = result.replace(root.getText(source), "page.locator(" + JSON.stringify(selector) + ")");
+      }
+    }
+    return result;
+  }
 
   private cleanCodeOutput(raw: string): string {
     let cleaned = raw.trim();
@@ -459,6 +438,20 @@ ${assertionCodeBlocks || "    // No assertions defined"}
       }
     }
 
+    const source = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true);
+    const inspect = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === "locator" && node.arguments.length &&
+          ts.isStringLiteralLike(node.arguments[0]) && node.arguments[0].text.trim().startsWith("page.")) {
+        errors.push("Playwright expressions must be called directly instead of passed to locator().");
+      }
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === "getByRole" && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]) && node.arguments[0].text === "a") {
+        errors.push("Use the ARIA role link for anchors instead of a.");
+      }
+      ts.forEachChild(node, inspect);
+    };
+    inspect(source);
     return {
       isValid: errors.length === 0,
       errors,

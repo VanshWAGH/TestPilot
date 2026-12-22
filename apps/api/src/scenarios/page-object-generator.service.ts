@@ -117,7 +117,8 @@ export class PageObjectGeneratorService {
         const selector = '[data-test="' + el.testId.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n\f]/g, " ") + '"]';
         locatorExpr = `page.locator(${JSON.stringify(selector)})`;
       } else if (el.elementRole && el.accessibleName) {
-        locatorExpr = `page.getByRole(${JSON.stringify(el.elementRole)} as any, { name: ${JSON.stringify(el.accessibleName)} })`;
+        const role = el.elementRole === "a" ? "link" : el.elementRole;
+        locatorExpr = `page.getByRole(${JSON.stringify(role)} as any, { name: ${JSON.stringify(el.accessibleName)} })`;
       } else if (el.primaryLocator) {
         locatorExpr = `page.locator(${JSON.stringify(el.primaryLocator)})`;
       } else {
