@@ -149,7 +149,7 @@ export function SuiteBundleDialog({
       const res = await fetch(`/api/scenarios/projects/${projectId}/code/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ onlyApproved: false }),
+        body: JSON.stringify({ onlyApproved: true }),
       });
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
