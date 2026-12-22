@@ -52,12 +52,20 @@ export class RunnerService {
 
   // ─── Instantiate Octokit ──────────────────────────────────────────────────
 
-  private getOctokit(): Octokit {
+  private getOctokit(userGitHubToken?: string): Octokit {
     if (this.octokitOverride) return this.octokitOverride;
     const token =
-      process.env.GITHUB_TOKEN ||
-      process.env.GH_TOKEN ||
-      process.env.GITHUB_PERSONAL_ACCESS_TOKEN;
+      userGitHubToken?.trim() ||
+      process.env.GITHUB_TOKEN?.trim() ||
+      process.env.GH_TOKEN?.trim() ||
+      process.env.GITHUB_PERSONAL_ACCESS_TOKEN?.trim();
+
+    if (!token) {
+      throw new BadRequestException(
+        "GitHub authentication is required to dispatch workflows. Sign out and sign back in with GitHub, or set GITHUB_TOKEN on the API server.",
+      );
+    }
+
     return new Octokit({ auth: token });
   }
 
@@ -70,6 +78,7 @@ export class RunnerService {
   async triggerRun(
     projectId: string,
     dto: TriggerRunDto,
+    userGitHubToken?: string,
   ): Promise<TriggerRunResult> {
     // 1. Validate project exists and has GitHub connected
     const project = await this.prisma.project.findUnique({
@@ -116,7 +125,7 @@ export class RunnerService {
     );
 
     // 4. Dispatch GitHub Actions workflow
-    const octokit = this.getOctokit();
+    const octokit = this.getOctokit(userGitHubToken);
     const workflowDispatchUrl = `https://github.com/${owner}/${repo}/actions/workflows/${WORKFLOW_FILE}`;
 
     const inputs: Record<string, string> = {
@@ -162,6 +171,7 @@ export class RunnerService {
         owner,
         repo,
         githubWorkflowRunId,
+        userGitHubToken,
       ).catch((err) =>
         this.logger.error(
           `Polling error for TestRun ${testRun.id}: ${err.message}`,
@@ -240,6 +250,7 @@ export class RunnerService {
     owner: string,
     repo: string,
     workflowRunId: string | null,
+    userGitHubToken?: string,
   ): Promise<void> {
     if (!workflowRunId) {
       this.logger.warn(
@@ -255,7 +266,7 @@ export class RunnerService {
     });
     const projectId = run?.projectId ?? "";
 
-    const octokit = this.getOctokit();
+    const octokit = this.getOctokit(userGitHubToken);
     let attempts = 0;
 
     this.logger.log(

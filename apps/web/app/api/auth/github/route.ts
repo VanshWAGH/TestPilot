@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   const githubAuthUrl = new URL("https://github.com/login/oauth/authorize");
   githubAuthUrl.searchParams.set("client_id", clientId);
   githubAuthUrl.searchParams.set("redirect_uri", redirectUri);
-  githubAuthUrl.searchParams.set("scope", "read:user user:email");
+  githubAuthUrl.searchParams.set("scope", "read:user user:email repo workflow");
   githubAuthUrl.searchParams.set("state", state);
 
   const response = NextResponse.redirect(githubAuthUrl.toString());
