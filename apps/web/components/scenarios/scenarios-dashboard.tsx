@@ -96,6 +96,20 @@ export function ScenariosDashboard({
     fetchScenarios();
   }, [fetchScenarios]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedProjectId = params.get("projectId");
+    if (requestedProjectId && projects.some(project => project.id === requestedProjectId)) {
+      setSelectedProjectId(rememberWorkspaceProject(requestedProjectId));
+    }
+    if (params.get("setupWorkflow") === "1") {
+      setShowAutomationSetup(true);
+      params.delete("setupWorkflow");
+      const query = params.toString();
+      window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : ""));
+    }
+  }, [projects]);
+
   const activeProject = useMemo(
     () => projects.find((p) => p.id === selectedProjectId),
     [projects, selectedProjectId]
