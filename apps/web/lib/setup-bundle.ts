@@ -89,6 +89,27 @@ for (const [name, command] of checks) {
 }
 console.log("\\nRequested checks passed.");
 `);
+  add("scripts/install-browsers.cjs", `const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const cli = path.join(path.dirname(require.resolve("@playwright/test/package.json")), "cli.js");
+const browser = process.env.BROWSER || "chromium";
+if (!["chromium", "firefox", "webkit", "all"].includes(browser)) throw new Error("Unsupported browser: " + browser);
+const args = [cli, "install"];
+if (browser !== "all") args.push(browser);
+if (process.env.RUNNER !== "self-hosted") args.push("--with-deps");
+const result = spawnSync(process.execPath, args, { stdio: "inherit", env: process.env });
+process.exit(result.status ?? 1);
+`);
+  add("scripts/run-tests.cjs", `const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const cli = path.join(path.dirname(require.resolve("@playwright/test/package.json")), "cli.js");
+const browser = process.env.BROWSER || "chromium";
+const args = [cli, "test", "--workers=1", "--retries=0", "--trace", "retain-on-failure"];
+if (browser !== "all") args.push("--project=" + browser);
+if (process.env.TEST_TAGS) args.push("--grep", process.env.TEST_TAGS);
+const result = spawnSync(process.execPath, args, { stdio: "inherit", env: process.env });
+process.exit(result.status ?? 1);
+`);
   add("testpilot-manifest.json", JSON.stringify({
     suiteVersion: bundle.suiteVersion || "legacy", baseUrl: options.baseUrl || bundle.baseUrl,
     pages: (bundle.testFiles || []).map(f => ({ file: f.testFilePath, route: f.browserCheck?.route || "/", expectedOrigin: f.browserCheck?.expectedOrigin, locators: f.browserCheck?.locators || [] }))
@@ -113,9 +134,14 @@ on:
         default: chromium
         type: choice
         options: [chromium, firefox, webkit, all]
+      runner:
+        description: "Use GitHub's hosted runner or a self-hosted runner on your network"
+        default: github-hosted
+        type: choice
+        options: [github-hosted, self-hosted]
 jobs:
   playwright-tests:
-    runs-on: ubuntu-latest
+    runs-on: \${{ inputs.runner == 'self-hosted' && 'self-hosted' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -127,12 +153,8 @@ jobs:
       - name: Install browsers
         env:
           BROWSER: \${{ inputs.browser }}
-        run: |
-          case "$BROWSER" in
-            chromium|firefox|webkit) npx playwright install --with-deps "$BROWSER" ;;
-            all) npx playwright install --with-deps ;;
-            *) exit 1 ;;
-          esac
+          RUNNER: \${{ inputs.runner }}
+        run: node scripts/install-browsers.cjs
       - name: Validate target and locators in CI
         env:
           BROWSER: \${{ inputs.browser }}
@@ -152,11 +174,7 @@ jobs:
           TEST_TAGS: \${{ inputs.test_tags }}
           TESTPILOT_RUN_ID: \${{ inputs.run_id }}
           TESTPILOT_ENV: \${{ inputs.environment }}
-        run: |
-          args=()
-          if [ "$BROWSER" != "all" ]; then args+=("--project=$BROWSER"); fi
-          if [ -n "$TEST_TAGS" ]; then args+=("--grep" "$TEST_TAGS"); fi
-          npx playwright test --trace retain-on-failure "\${args[@]}"
+        run: node scripts/run-tests.cjs
       - name: Upload JSON results
         if: always()
         uses: actions/upload-artifact@v4
@@ -190,9 +208,9 @@ jobs:
 5. Run npm test when the target application is available.
 6. Run npm run validate:setup for TypeScript and Playwright discovery checks.
 7. To execute browser tests, install the selected browsers and run npm run validate:setup -- --run-browser.
-8. The regression workflow can be run from the repository's Actions page.
+8. The regression workflow can be run from the repository's Actions page. Use a self-hosted runner when the GitHub hosted runner cannot reach your target or the target applies network-based bot checks. In GitHub, open the test repository's Settings → Actions → Runners → New self-hosted runner and register a Linux, macOS, or Windows machine on the same network as the target. Keep that machine online and choose self-hosted when dispatching the workflow. Self-hosted runners execute repository workflow code on your machine, so only use repositories and workflows you trust.
 
-The generated configuration limits test discovery to the reviewed specs in this bundle. Older repository specs remain on disk. The generated configuration uses BASE_URL to override the target URL. Check project-specific fixtures and environment values before running. The workflow expects the browser project names in playwright.config.ts to match the selected browser. Set the repository Actions variable TESTPILOT_BASE_URL to use an accessible staging URL. CI preflight checks literal locators on each initial page and uploads its report. Dynamic locators and later page states still require test execution. Failed test traces are included in the GitHub Actions report artifact.
+The generated configuration limits test discovery to the reviewed specs in this bundle. Older repository specs remain on disk. The generated configuration uses BASE_URL to override the target URL. Check project-specific fixtures and environment values before running. The workflow expects the browser project names in playwright.config.ts to match the selected browser. Set the repository Actions variable TESTPILOT_BASE_URL to use an accessible staging URL. CI preflight checks literal locators on each initial page and uploads its report. Dynamic locators and later page states still require test execution. Failed test traces are included in the GitHub Actions report artifact. Runs use one worker and no automatic retries to reduce burst traffic against public demo targets.
 `);
   return { files, issues };
 }

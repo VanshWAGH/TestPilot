@@ -134,6 +134,7 @@ export class RunnerService {
       environment: environment?.name ?? dto.environmentId ?? "staging",
       test_tags: dto.testTags ?? "",
       browser: dto.browser ?? "chromium",
+      runner: dto.runner ?? "github-hosted",
     };
 
     let githubWorkflowRunId: string | null = null;
