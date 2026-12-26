@@ -37,10 +37,12 @@ export function TriggerRunDialog({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [workflowUpdateNeeded, setWorkflowUpdateNeeded] = useState(false);
 
   const handleTrigger = async () => {
     setIsSubmitting(true);
     setError(null);
+    setWorkflowUpdateNeeded(false);
 
     try {
       const payload: Record<string, any> = {
@@ -75,7 +77,9 @@ export function TriggerRunDialog({
           "GitHub Actions workflow triggered. The dashboard will update automatically.",
       });
     } catch (err: any) {
-      setError(err.message || "Failed to trigger test run.");
+      const message = err.message || "Failed to trigger test run.";
+      setError(message);
+      setWorkflowUpdateNeeded(/does not declare the runner input|outdated.*runner input|unexpected inputs provided.*runner/i.test(message));
     } finally {
       setIsSubmitting(false);
     }
@@ -105,7 +109,17 @@ export function TriggerRunDialog({
           {error && (
             <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <div className="text-xs">{error}</div>
+              <div className="text-xs space-y-2">
+                <p>{error}</p>
+                {workflowUpdateNeeded && (
+                  <a
+                    href={`/scenarios?projectId=${encodeURIComponent(project.id)}&setupWorkflow=1`}
+                    className="inline-flex rounded-md border border-rose-400/40 px-2.5 py-1.5 font-medium text-rose-300 underline underline-offset-2 hover:bg-rose-500/10"
+                  >
+                    Update test workflow
+                  </a>
+                )}
+              </div>
             </div>
           )}
 
@@ -166,11 +180,21 @@ export function TriggerRunDialog({
               className="w-full h-9 rounded-lg border border-input bg-secondary/30 px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
             >
               <option value="github-hosted" className="bg-card text-foreground">GitHub-hosted (ubuntu-latest)</option>
-              <option value="self-hosted" className="bg-card text-foreground">Self-hosted (same network as target)</option>
+              <option value="self-hosted" className="bg-card text-foreground">Self-hosted (target-access runner)</option>
             </select>
             <p className="text-[11px] text-muted-foreground">
-              If GitHub-hosted access is blocked by the site, register a trusted self-hosted Actions runner on a machine that can open the target, then select it here.
+              If GitHub-hosted access is blocked, register a trusted runner on the network where local Playwright can open the target, assign it the <code>testpilot-target</code> label, and keep it online.
             </p>
+            {runner === "self-hosted" && project.githubTestRepo && (
+              <a
+                href={`https://github.com/${project.githubTestRepo}/settings/actions/runners/new`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-block text-[11px] font-medium text-primary underline underline-offset-2"
+              >
+                Register or manage this repository’s runner
+              </a>
+            )}
           </div>
 
           {/* Test tags filter */}

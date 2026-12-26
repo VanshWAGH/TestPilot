@@ -5,6 +5,7 @@ const manifest = require("../testpilot-manifest.json");
 const result = {
   status: "passed", code: "OK", message: "Target and literal locators validated.",
   suiteVersion: manifest.suiteVersion, commitSha: process.env.GITHUB_SHA || null,
+  runner: { type: process.env.TESTPILOT_RUNNER || "github-hosted", name: process.env.RUNNER_NAME || null, os: process.env.RUNNER_OS || process.platform },
   checkedAt: new Date().toISOString(), checks: []
 };
 function fail(code, message) {
@@ -47,7 +48,9 @@ async function main() {
           await page.locator("body").waitFor({ state: "attached", timeout: 15000 });
         } catch {
           entry.issues.push("Target could not be reached.");
-          fail("TARGET_UNREACHABLE", "The CI browser could not reach the target. Check the staging URL and network access.");
+          fail("TARGET_UNREACHABLE", process.env.TESTPILOT_RUNNER === "self-hosted"
+            ? "The selected self-hosted runner could not reach the target. Confirm its machine is online, uses the network where local Playwright can open this URL, and has no firewall or proxy blocking it."
+            : "The GitHub-hosted runner could not reach the target. Check the URL or choose a self-hosted runner on a network that can access it.");
           continue;
         }
         const final = new URL(page.url());
@@ -59,7 +62,9 @@ async function main() {
           entry.issues.push("Verification page detected.");
           const googleBlock = /(^|\.)google\./i.test(final.hostname) && final.pathname.startsWith("/sorry");
           fail("TARGET_VERIFICATION", googleBlock
-            ? "Google returned a /sorry verification page to this GitHub runner. This is not a sign-in screen. Google is blocking or rate-limiting automated access from the runner. Retry later, use a permitted self-hosted runner, or run against an accessible staging copy."
+            ? process.env.TESTPILOT_RUNNER === "self-hosted"
+              ? "Google still returned a /sorry verification page from the selected self-hosted runner. Confirm this machine uses the same network where local Playwright succeeds. If it does, the site is blocking automated browser access from that network; use an approved staging target or ask the site owner for an accessible test endpoint."
+              : "Google returned a /sorry verification page to the GitHub-hosted runner. This is not a sign-in screen. Choose a self-hosted runner on a network that can access the site, or use an approved staging target."
             : "Target access is blocked by a verification page. Configure an accessible staging URL and retry.");
           continue;
         }
