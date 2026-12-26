@@ -19,7 +19,10 @@ export class FixtureGeneratorService {
    * Generates Playwright test fixtures (fixtures/index.ts) and optional auth setup (tests/auth.setup.ts)
    * for all pages and credentials configured in the project.
    */
-  async generateFixtures(projectId: string): Promise<PlaywrightFixtureResponse> {
+  async generateFixtures(
+    projectId: string,
+    includedPageObjects?: Array<{ className: string; fileName: string; filePath: string }>,
+  ): Promise<PlaywrightFixtureResponse> {
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
       include: {
@@ -46,7 +49,7 @@ export class FixtureGeneratorService {
 
     const usedFixtureNames = new Set<string>();
 
-    for (const page of project.pages) {
+    for (const page of includedPageObjects ? [] : project.pages) {
       try {
         const pageModel = await this.pageModelService.assemblePageModel(
           projectId,
@@ -70,6 +73,16 @@ export class FixtureGeneratorService {
         this.logger.warn(
           `Could not generate page object for page ${page.id}: ${err.message}`,
         );
+      }
+    }
+
+    if (includedPageObjects) {
+      const seenClasses = new Set<string>();
+      for (const po of includedPageObjects) {
+        let fixtureName = this.toCamelCase(po.className);
+        if (seenClasses.has(fixtureName)) fixtureName += "_" + pageObjects.length;
+        seenClasses.add(fixtureName);
+        pageObjects.push({ ...po, fixtureName });
       }
     }
 

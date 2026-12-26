@@ -91,3 +91,11 @@ pnpm lint
 - [User Guide](./docs/USER_GUIDE.md)
 - [API Reference & Swagger Guide](./docs/API_REFERENCE.md)
 - [Architecture Decision Records (ADRs)](./docs/adr/README.md)
+
+### Workspace access and webhooks
+
+Project API requests and crawler subscriptions require access to the project workspace. The live crawler feed uses a short-lived socket token issued by the API. Status polling remains available when the socket cannot connect.
+
+Set `GITHUB_WEBHOOK_SECRET` on the API and configure the same secret in the GitHub webhook settings. GitHub webhook requests without a valid signature are rejected. For Jira automation web requests, set `JIRA_WEBHOOK_SECRET` on the API and send the same value in the `X-TestPilot-Webhook-Secret` header. Keep both values private.
+
+The defect verification-result endpoint requires an authenticated API request with access to the defect's project. Signed artifact URLs accept paths under `projects/<projectId>/` in the default bucket.

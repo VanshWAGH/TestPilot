@@ -10,6 +10,7 @@ export interface AuthTokenPayload {
   name?: string;
   avatarUrl?: string;
   githubAccessToken?: string;
+  purpose?: "crawl_socket";
   iat?: number;
   exp?: number;
 }

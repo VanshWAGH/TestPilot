@@ -24,6 +24,9 @@ export async function GET(
       headers,
       cache: "no-store",
     });
+    if (res.ok && res.headers.get("content-type")?.startsWith("image/")) {
+      return new NextResponse(await res.arrayBuffer(), { status: res.status, headers: { "Content-Type": res.headers.get("content-type")!, "Cache-Control": "private, no-store" } });
+    }
     const data = await res.json().catch(() => ({}));
     return NextResponse.json(data, { status: res.status });
   } catch (err: any) {
@@ -52,6 +55,9 @@ export async function POST(
       headers,
       body: JSON.stringify(body),
     });
+    if (res.ok && res.headers.get("content-type")?.startsWith("image/")) {
+      return new NextResponse(await res.arrayBuffer(), { status: res.status, headers: { "Content-Type": res.headers.get("content-type")!, "Cache-Control": "private, no-store" } });
+    }
     const data = await res.json().catch(() => ({}));
     return NextResponse.json(data, { status: res.status });
   } catch (err: any) {

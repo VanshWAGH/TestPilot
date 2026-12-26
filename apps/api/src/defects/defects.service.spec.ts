@@ -564,7 +564,7 @@ describe("DefectsController", () => {
 
   it("Task 5.8: retrieves defect analytics via DefectAnalyticsService", async () => {
     const analytics = await controller.getGlobalAnalytics("proj-1");
-    expect(mockAnalytics.getAnalytics).toHaveBeenCalledWith("proj-1");
+    expect(mockAnalytics.getAnalytics).toHaveBeenCalledWith("proj-1", []);
     expect(analytics).toEqual({ totalDefects: 5, avgTimeToFixHours: 12 });
   });
 
@@ -581,8 +581,14 @@ describe("DefectsController", () => {
   });
 
   it("Task 5.9: delegates Jira webhook handling to JiraService", async () => {
-    const res = await controller.handleJiraWebhook({ webhookEvent: "jira:issue_updated" });
-    expect(mockJira.handleWebhook).toHaveBeenCalled();
-    expect(res).toEqual({ handled: true });
+    vi.stubEnv("JIRA_WEBHOOK_SECRET", "test-secret");
+    try {
+      await expect(controller.handleJiraWebhook({ webhookEvent: "jira:issue_updated" }, "wrong")).rejects.toThrow();
+      const res = await controller.handleJiraWebhook({ webhookEvent: "jira:issue_updated" }, "test-secret");
+      expect(mockJira.handleWebhook).toHaveBeenCalled();
+      expect(res).toEqual({ handled: true });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

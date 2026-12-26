@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   ListOrdered,
   Code2,
+  Trash2,
   Check,
   X,
   ExternalLink,
@@ -27,6 +28,7 @@ interface ScenarioTableProps {
   onSelectAll: () => void;
   onStatusChange: (id: string, status: "approved" | "rejected") => void;
   onEdit: (scenario: ScenarioItem) => void;
+  onDelete: (ids: string[]) => void;
   onViewCode?: (scenario: ScenarioItem) => void;
   onOpenGenerate: () => void;
 }
@@ -38,6 +40,7 @@ export function ScenarioTable({
   onSelectAll,
   onStatusChange,
   onEdit,
+  onDelete,
   onViewCode,
   onOpenGenerate,
 }: ScenarioTableProps) {
@@ -326,6 +329,13 @@ export function ScenarioTable({
                           <Edit2 className="w-3.5 h-3.5" />
                         </Button>
 
+                        <Button variant="ghost" size="sm"
+                          className="h-7 w-7 p-0 text-rose-600 hover:bg-rose-500/10"
+                          title="Delete scenario" aria-label={"Delete " + scenario.title}
+                          onClick={() => onDelete([scenario.id])}>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+
                         {onViewCode && (
                           <Button
                             variant="ghost"
@@ -449,6 +459,13 @@ export function ScenarioTable({
                             </pre>
                           </div>
                         )}
+
+                        <Button variant="ghost" size="sm"
+                          className="h-7 w-7 p-0 text-rose-600 hover:bg-rose-500/10"
+                          title="Delete scenario" aria-label={"Delete " + scenario.title}
+                          onClick={() => onDelete([scenario.id])}>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
 
                         {onViewCode && (
                           <div className="pt-2 flex justify-end">

@@ -42,8 +42,8 @@ export class SchedulingService implements OnModuleInit {
 
   // ─── List ───────────────────────────────────────────────────────────────
 
-  async listSchedules(projectId?: string): Promise<any[]> {
-    const where = projectId ? { projectId } : {};
+  async listSchedules(projectId?: string, workspaceIds?: string[]): Promise<any[]> {
+    const where = { ...(projectId ? { projectId } : {}), ...(workspaceIds ? { project: { workspaceId: { in: workspaceIds } } } : {}) };
     return this.prisma.schedule.findMany({
       where,
       orderBy: { createdAt: "desc" },

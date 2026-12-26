@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GitHubWebhookService } from "./github-webhook.service";
 import * as crypto from "crypto";
 
@@ -42,7 +42,18 @@ describe("GitHubWebhookService (Task 5.4 — Webhook Listener)", () => {
     ],
   };
 
+  const originalSecret = process.env.GITHUB_WEBHOOK_SECRET;
+  const sendWebhook = (event: string, payload: any) => {
+    const raw = JSON.stringify(payload);
+    const signature = "sha256=" + crypto.createHmac("sha256", process.env.GITHUB_WEBHOOK_SECRET!).update(raw).digest("hex");
+    return service.handleWebhook(event, payload, signature, raw);
+  };
+  afterEach(() => {
+    if (originalSecret === undefined) delete process.env.GITHUB_WEBHOOK_SECRET;
+    else process.env.GITHUB_WEBHOOK_SECRET = originalSecret;
+  });
   beforeEach(() => {
+    process.env.GITHUB_WEBHOOK_SECRET = "test-webhook-secret-key";
     mockPrisma = {
       project: {
         findFirst: vi.fn().mockResolvedValue(mockProject),
@@ -77,7 +88,7 @@ describe("GitHubWebhookService (Task 5.4 — Webhook Listener)", () => {
   });
 
   it("handles ping event and returns pong", async () => {
-    const result = await service.handleWebhook("ping", { hook_id: 12345, zen: "Responsive is better than fast." });
+    const result = await sendWebhook("ping", { hook_id: 12345, zen: "Responsive is better than fast." });
 
     expect(result.received).toBe(true);
     expect(result.event).toBe("ping");
@@ -100,7 +111,7 @@ describe("GitHubWebhookService (Task 5.4 — Webhook Listener)", () => {
       },
     };
 
-    const result = await service.handleWebhook("issues", payload);
+    const result = await sendWebhook("issues", payload);
 
     expect(result.received).toBe(true);
     expect(result.event).toBe("issues");
@@ -149,7 +160,7 @@ describe("GitHubWebhookService (Task 5.4 — Webhook Listener)", () => {
       repository: { full_name: REPO },
     };
 
-    const result = await service.handleWebhook("issues", payload);
+    const result = await sendWebhook("issues", payload);
 
     expect(result.received).toBe(true);
     expect(result.testRunId).toBeUndefined();
@@ -164,7 +175,7 @@ describe("GitHubWebhookService (Task 5.4 — Webhook Listener)", () => {
       repository: { full_name: REPO },
     };
 
-    const result = await service.handleWebhook("issues", payload);
+    const result = await sendWebhook("issues", payload);
 
     expect(result.received).toBe(true);
     expect(result.action).toBe("closed");
@@ -195,6 +206,6 @@ describe("GitHubWebhookService (Task 5.4 — Webhook Listener)", () => {
       service.handleWebhook("ping", { hook_id: 999 }, "sha256=invalid-signature", rawBody),
     ).rejects.toThrow();
 
-    delete process.env.GITHUB_WEBHOOK_SECRET;
+    await expect(service.handleWebhook("ping", {}, undefined, "{}")).rejects.toThrow();
   });
 });

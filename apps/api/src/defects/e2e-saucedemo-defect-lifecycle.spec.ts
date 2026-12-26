@@ -1,3 +1,4 @@
+import { createHmac } from "crypto";
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import http from "http";
 import { chromium, Browser } from "playwright";
@@ -359,7 +360,13 @@ test.describe("SauceDemo Shopping Cart", () => {
       repository: { full_name: GITHUB_REPO },
     };
 
-    const webhookResult = await webhookService.handleWebhook("issues", webhookPayload);
+    const previousSecret = process.env.GITHUB_WEBHOOK_SECRET;
+    process.env.GITHUB_WEBHOOK_SECRET = "test-webhook-secret";
+    const rawBody = JSON.stringify(webhookPayload);
+    const signature = "sha256=" + createHmac("sha256", process.env.GITHUB_WEBHOOK_SECRET).update(rawBody).digest("hex");
+    const webhookResult = await webhookService.handleWebhook("issues", webhookPayload, signature, rawBody);
+    if (previousSecret === undefined) delete process.env.GITHUB_WEBHOOK_SECRET;
+    else process.env.GITHUB_WEBHOOK_SECRET = previousSecret;
 
     expect(webhookResult.action).toBe("labeled");
     expect(webhookResult.testRunId).toBe("run-verification-cart-101");

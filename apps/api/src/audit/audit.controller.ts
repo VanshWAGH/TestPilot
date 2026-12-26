@@ -9,6 +9,7 @@ import {
   HttpCode,
   HttpStatus,
 } from "@nestjs/common";
+import { workspaceIdsForUser } from "../auth/project-access.service";
 import { AuthGuard } from "../auth/auth.guard";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { AuditService } from "./audit.service";
@@ -28,8 +29,8 @@ export class AuditController {
   // ─── Audit Trail Endpoints (Task 6.6) ────────────────────────────────────
 
   @Get("audit-logs")
-  async listAllAuditLogs(@Query() query: AuditQueryDto) {
-    return this.auditService.queryLogs(query);
+  async listAllAuditLogs(@Query() query: AuditQueryDto, @CurrentUser() user?: any) {
+    return this.auditService.queryLogs(query, workspaceIdsForUser(user));
   }
 
   @Get("projects/:projectId/audit-logs")

@@ -31,7 +31,16 @@ export function buildSetupBundle(bundle: SuiteBundle, options: SetupOptions = {}
   if (bundle.fixtures?.authSetupContent) add(bundle.fixtures.authSetupFilePath || "tests/auth.setup.ts", bundle.fixtures.authSetupContent);
   if (bundle.config?.content) {
     const config = options.baseUrl ? bundle.config.content.replace(/^(\s*baseURL:).*$/m, (_, prefix: string) => prefix + " process.env.BASE_URL || " + JSON.stringify(options.baseUrl) + ",") : bundle.config.content;
-    add(bundle.config.filePath || "playwright.config.ts", config);
+    // Restrict discovery to this reviewed bundle when the repository contains older specs.
+    const specs = (bundle.testFiles || []).map(f => f.testFilePath.replace(/\\/g, "/"))
+      .filter(path => /^tests\/[A-Za-z0-9_./-]+\.spec\.ts$/.test(path));
+    const match = JSON.stringify(specs.map(path => "**/" + path));
+    const marker = /(\btestDir\s*:\s*['"][^'"]+['"]\s*,)/;
+    const configured = marker.test(config)
+      ? config.replace(marker, (_, value: string) => value + "\n  testMatch: " + match + ",")
+      : config.replace(/(export default\s*\{)/, (_, value: string) => value + "\n  testMatch: " + match + ",");
+    if (configured === config) issues.push("Could not restrict Playwright discovery to the reviewed specs.");
+    add(bundle.config.filePath || "playwright.config.ts", configured);
   }
   if (!bundle.testFiles?.length) issues.push("Generate test code for at least one scenario first.");
   if (!bundle.config?.content) issues.push("Playwright configuration is missing. Refresh the suite bundle.");
@@ -40,9 +49,10 @@ export function buildSetupBundle(bundle: SuiteBundle, options: SetupOptions = {}
     scripts: { test: "playwright test", "test:list": "playwright test --list", typecheck: "tsc --noEmit", "validate:setup": "node scripts/validate-setup.cjs" },
     devDependencies: { "@playwright/test": "^1.50.0", "@types/node": "^22.0.0", typescript: "^5.6.3" }
   }, null, 2) + "\n");
+  const typecheckFiles = files.filter(f => /\.[cm]?tsx?$/.test(f.path)).map(f => f.path);
   add("tsconfig.json", JSON.stringify({
     compilerOptions: { target: "ES2022", module: "CommonJS", moduleResolution: "node", esModuleInterop: true, strict: true, skipLibCheck: true },
-    include: ["**/*.ts"], exclude: ["node_modules", "playwright-report", "test-results"]
+    files: typecheckFiles, include: [], exclude: ["node_modules", "playwright-report", "test-results"]
   }, null, 2) + "\n");
   add("scripts/validate-setup.cjs", `const path = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -161,7 +171,7 @@ jobs:
 7. To execute browser tests, install the selected browsers and run npm run validate:setup -- --run-browser.
 8. The regression workflow can be run from the repository's Actions page.
 
-The generated configuration uses BASE_URL to override the target URL. Check project-specific fixtures and environment values before running. The workflow expects the browser project names in playwright.config.ts to match the selected browser.
+The generated configuration limits test discovery to the reviewed specs in this bundle. Older repository specs remain on disk. The generated configuration uses BASE_URL to override the target URL. Check project-specific fixtures and environment values before running. The workflow expects the browser project names in playwright.config.ts to match the selected browser.
 `);
   return { files, issues };
 }

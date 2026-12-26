@@ -173,6 +173,38 @@ test.describe('Add Backpack to Shopping Cart', () => {
     expect(service.verifyTypeScript(code).isValid).toBe(true);
   });
 
+  it("previews a repair with the selected model and recent failures without saving", async () => {
+    const code = "import { test } from '@playwright/test'; test('works', async () => {});";
+    mockPrisma.testFile.findFirst.mockResolvedValue({ filePath: "tests/a.spec.ts", content: code, fileContentHash: "a".repeat(64), pageObjectContent: "" });
+    mockPrisma.testResult = { findMany: vi.fn().mockResolvedValue([{ errorMessage: "locator failed" }]) };
+    mockLlm.callLlm.mockResolvedValue({ content: code, model: "provider/strong" });
+    const result = await service.proposeRepair("proj-1", "sc-1", { model: "provider/strong", errors: "CI failed" });
+    expect(result).toMatchObject({ code, model: "provider/strong", originalHash: "a".repeat(64) });
+    expect(mockLlm.callLlm).toHaveBeenCalledWith(expect.objectContaining({ models: ["provider/strong"], bypassCache: true }));
+    expect(mockPrisma.testFile.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid repairs and prevents overwriting a changed file", async () => {
+    const code = "import { test } from '@playwright/test'; test('works', async () => {});";
+    mockPrisma.testFile.findFirst.mockResolvedValue({ id: "tf-1", filePath: "tests/a.spec.ts" });
+    mockPrisma.testFile.updateMany = vi.fn().mockResolvedValue({ count: 0 });
+    await expect(service.applyRepair("proj-1", "sc-1", { code: "test.skip('x', () => {});", originalHash: "a".repeat(64) })).rejects.toThrow();
+    await expect(service.applyRepair("proj-1", "sc-1", { code, originalHash: "a".repeat(64) })).rejects.toThrow("The test changed");
+    expect(mockPrisma.testFile.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "tf-1", fileContentHash: "a".repeat(64) },
+    }));
+  });
+
+  it("unwraps stored Playwright expressions inside locator strings", () => {
+    const po = pageObjectGenerator.generatePageObject(mockPageModelForTest());
+    const code = service.generateDeterministicSpec({ title: "Example", steps: [
+      { action: "fill", locator: 'page.locator(\'page.getByTestId("input")\')', value: "hello" },
+    ] }, po);
+    expect(code).not.toContain("page.locator('page.");
+    expect(code).toContain("data-testid");
+    expect(service.verifyTypeScript(code).isValid).toBe(true);
+  });
+
   it("rejects nested locator strings and unsupported locator code", () => {
     expect(service.verifyTypeScript(`await page.locator(\'page.getByTestId("x")\').click();`).isValid).toBe(false);
     const po = pageObjectGenerator.generatePageObject(mockPageModelForTest());

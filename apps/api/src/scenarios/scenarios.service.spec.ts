@@ -322,11 +322,14 @@ describe("ScenariosService", () => {
           pageObjectContent: "class InventoryPage {}",
           fileContentHash: "hash123",
           createdAt: new Date(),
-          scenario: { title: "Login and check inventory" },
+          scenario: { title: "Login and check inventory", pageId: "p1", status: "approved" },
         },
       ]);
 
       const bundle = await service.getFullSuiteArtifacts("proj-1");
+      expect(mockPrisma.testFile.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { scenario: { projectId: "proj-1", status: "approved" } },
+      }));
       expect(bundle.projectId).toBe("proj-1");
       expect(bundle.projectName).toBe("SauceDemo");
       expect(bundle.testFiles).toHaveLength(1);

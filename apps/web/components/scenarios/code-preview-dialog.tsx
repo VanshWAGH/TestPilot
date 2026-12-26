@@ -49,6 +49,11 @@ export function CodePreviewDialog({
 }: CodePreviewDialogProps) {
   const [activeTab, setActiveTab] = useState<"spec" | "pageObject" | "fixtures" | "config">("spec");
   const [isGenerating, setIsGenerating] = useState(false);
+  const [repairModel, setRepairModel] = useState("");
+  const [repairErrors, setRepairErrors] = useState("");
+  const [repairBusy, setRepairBusy] = useState(false);
+  const [repairError, setRepairError] = useState("");
+  const [proposal, setProposal] = useState<{ code: string; originalHash: string; model: string } | null>(null);
   const [isLoadingSuite, setIsLoadingSuite] = useState(false);
 
   const [specCode, setSpecCode] = useState<string>("");
@@ -63,6 +68,7 @@ export function CodePreviewDialog({
   // Load existing test file or suite artifacts when dialog opens
   useEffect(() => {
     if (!open || !scenario || !projectId) return;
+    setProposal(null); setRepairError(""); setRepairErrors("");
 
     let active = true;
 
@@ -137,12 +143,12 @@ export function CodePreviewDialog({
       }
 
       const artifact = await res.json();
-      setSpecCode(artifact.testContent || "");
+      setSpecCode(artifact.testCode || artifact.testContent || "");
       setSpecPath(artifact.testFilePath || "tests/scenario.spec.ts");
-      setPageObjectCode(artifact.pageObjectContent || "");
+      setPageObjectCode(artifact.pageObjectCode || artifact.pageObjectContent || "");
       setPageObjectPath(artifact.pageObjectPath || "pages/page.page.ts");
       setContentHash(artifact.fileContentHash || "");
-      setCompilationStatus(artifact.compilationStatus || "valid");
+      setCompilationStatus(artifact.isCompilationValid === false ? "invalid" : "valid");
 
       if (onCodeGenerated) {
         onCodeGenerated(scenario.id, artifact);
@@ -152,6 +158,27 @@ export function CodePreviewDialog({
     } finally {
       setIsGenerating(false);
     }
+  };
+
+  const runRepair = async (apply: boolean) => {
+    if (!scenario || repairBusy || (apply && !proposal)) return;
+    setRepairBusy(true); setRepairError("");
+    try {
+      const response = await fetch("/api/scenarios/projects/" + projectId + "/scenarios/" + scenario.id + "/repair/" + (apply ? "apply" : "preview"), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(apply ? { code: proposal!.code, originalHash: proposal!.originalHash } : { model: repairModel.trim(), errors: repairErrors }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.message === "string" ? result.message : "Repair request failed.");
+      if (!apply) setProposal(result);
+      else {
+        setSpecCode(result.testCode); setSpecPath(result.testFilePath);
+        setPageObjectCode(result.pageObjectCode || ""); setPageObjectPath(result.pageObjectPath || "");
+        setContentHash(result.fileContentHash); setCompilationStatus("valid"); setProposal(null);
+        onCodeGenerated?.(scenario.id, result);
+      }
+    } catch (err) { setRepairError(err instanceof Error ? err.message : "Repair failed."); }
+    finally { setRepairBusy(false); }
   };
 
   if (!scenario) return null;
@@ -221,6 +248,28 @@ export function CodePreviewDialog({
         <div className="grid grid-cols-1 lg:grid-cols-2 flex-1 min-h-[550px] max-h-[calc(92vh-80px)] overflow-hidden">
           {/* ──── Left Column: Scenario Specification ──────────────────────── */}
           <div className="border-r border-border p-6 overflow-y-auto space-y-6 bg-card/20">
+            {hasCode && <details className="rounded-lg border border-border p-4 space-y-3">
+              <summary className="cursor-pointer font-semibold text-sm">Review and repair with AI</summary>
+              <p className="text-xs text-muted-foreground">Choose an OpenRouter model. Recent imported failures and this spec will be sent to it. Review the proposal before applying.</p>
+              <label className="block space-y-1 text-sm"><span>OpenRouter model ID</span>
+                <input className="w-full rounded-md border bg-background p-2" placeholder="provider/model-id"
+                  value={repairModel} maxLength={160} onChange={e => { setRepairModel(e.target.value); setProposal(null); }} />
+              </label>
+              <label className="block space-y-1 text-sm"><span>GitHub Actions error details (optional)</span>
+                <textarea className="w-full rounded-md border bg-background p-2 text-xs" rows={4} maxLength={8000}
+                  value={repairErrors} onChange={e => { setRepairErrors(e.target.value); setProposal(null); }} />
+              </label>
+              {repairError && <p role="alert" className="text-sm text-rose-600">{repairError}</p>}
+              <Button size="sm" disabled={repairBusy || !repairModel.trim()} onClick={() => void runRepair(false)}>
+                {repairBusy ? "Working…" : "Preview repair"}
+              </Button>
+              {proposal && <div className="space-y-2">
+                <p className="text-xs">Proposed by {proposal.model}. Check the code before applying.</p>
+                <textarea readOnly aria-label="Proposed repaired code" className="h-52 w-full rounded-md border bg-background p-2 font-mono text-xs" value={proposal.code} />
+                <Button size="sm" disabled={repairBusy} onClick={() => void runRepair(true)}>Apply reviewed repair</Button>
+                <Button size="sm" variant="outline" onClick={() => setProposal(null)}>Discard</Button>
+              </div>}
+            </details>}
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs uppercase font-semibold tracking-wider text-muted-foreground">

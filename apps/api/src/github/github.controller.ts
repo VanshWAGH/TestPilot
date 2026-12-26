@@ -163,10 +163,11 @@ export class GitHubController {
       "Receives GitHub App webhooks. When an issue is labeled with 'ready-for-qa', triggers automated Playwright defect verification.",
   })
   async handleWebhook(
+    @Req() request: { rawBody?: Buffer },
     @Headers("x-github-event") event: string,
     @Headers("x-hub-signature-256") signature: string,
     @Body() payload: any,
   ) {
-    return await this.webhookService.handleWebhook(event, payload, signature);
+    return await this.webhookService.handleWebhook(event, payload, signature, request.rawBody);
   }
 }

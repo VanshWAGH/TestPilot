@@ -8,6 +8,8 @@ import {
   HttpStatus,
   UseGuards,
   ParseUUIDPipe,
+  Header,
+  StreamableFile,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -140,6 +142,15 @@ export class CrawlerController {
     @Param("pageId", ParseUUIDPipe) pageId: string,
   ): Promise<any> {
     return await this.crawlerService.getPageDetails(projectId, pageId);
+  }
+
+  @Get("projects/:projectId/pages/:pageId/screenshot")
+  @Header("Content-Type", "image/png")
+  async getPageScreenshot(
+    @Param("projectId", ParseUUIDPipe) projectId: string,
+    @Param("pageId", ParseUUIDPipe) pageId: string,
+  ): Promise<StreamableFile> {
+    return new StreamableFile(await this.crawlerService.getPageScreenshot(projectId, pageId));
   }
 
   // ─── GET /projects/:projectId/route-graph ────────────────────────────────────

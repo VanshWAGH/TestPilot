@@ -7,6 +7,8 @@ import { TriggerCrawlDto } from "./dto/trigger-crawl.dto";
 import { RobotsParser } from "./utils/robots-parser";
 import { SitemapParser } from "./utils/sitemap-parser";
 import { DomExtractor, ExtractedPageData } from "./utils/dom-extractor";
+import { crawlFailureMessage } from "./crawl-failure";
+import { localScreenshotKey, screenshotDisplayUrl } from "./screenshot-location";
 import { chromium, Browser, BrowserContext, Page as PlaywrightPage } from "playwright";
 import { InjectQueue } from "@nestjs/bullmq";
 import { Queue } from "bullmq";
@@ -229,10 +231,24 @@ export class CrawlerService {
       route: p.route,
       title: p.title,
       elementsCount: p._count.elements,
-      screenshotThumbnailUrl: p.snapshots[0]?.screenshotUrl || null,
+      screenshotThumbnailUrl: screenshotDisplayUrl(p.snapshots[0]?.screenshotUrl, projectId, p.id),
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.lastCrawledAt?.toISOString() || p.createdAt.toISOString(),
     }));
+  }
+
+  async getPageScreenshot(projectId: string, pageId: string): Promise<Buffer> {
+    const page = await this.prisma.page.findFirst({
+      where: { id: pageId, projectId },
+      select: { snapshots: { orderBy: { createdAt: "desc" }, take: 1, select: { screenshotUrl: true } } },
+    });
+    const key = localScreenshotKey(page?.snapshots[0]?.screenshotUrl, projectId);
+    if (!key) throw new NotFoundException("Screenshot unavailable");
+    try {
+      return await this.storage.download(key);
+    } catch {
+      throw new NotFoundException("Screenshot unavailable");
+    }
   }
 
   /**
@@ -285,7 +301,7 @@ export class CrawlerService {
             pageId: latest.pageId,
             domHash: page.domFingerprint || "",
             a11yTreeJson: latest.accessibilityTreeJson,
-            screenshotUrl: latest.screenshotUrl || undefined,
+            screenshotUrl: screenshotDisplayUrl(latest.screenshotUrl, projectId, page.id) || undefined,
             consoleLogs: latest.consoleLogs,
             createdAt: latest.createdAt.toISOString(),
           }
@@ -1038,18 +1054,19 @@ export class CrawlerService {
     } catch (crawlError) {
       const errMsg = (crawlError as Error).message || "Unknown crawl error";
       this.logger.error(`Crawl job ${crawlJobId} failed: ${errMsg}`, (crawlError as Error).stack);
+      const publicMessage = crawlFailureMessage(crawlError);
 
       await this.prisma.crawlJob.update({
         where: { id: crawlJobId },
         data: {
           status: "failed",
           completedAt: new Date(),
-          errorLog: errMsg,
+          errorLog: publicMessage,
         },
       });
 
       if (this.crawlerGateway?.server) {
-        this.crawlerGateway.broadcastCrawlFailed(crawlJobId, projectId, errMsg);
+        this.crawlerGateway.broadcastCrawlFailed(crawlJobId, projectId, publicMessage);
       }
       if (onProgress) {
         onProgress({
@@ -1059,7 +1076,7 @@ export class CrawlerService {
           pagesDiscovered: 0,
           pagesCrawled: 0,
           pagesSkipped: 0,
-          error: errMsg,
+          error: publicMessage,
         });
       }
 

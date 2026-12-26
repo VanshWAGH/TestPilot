@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { PageModelService } from "./page-model.service";
 import { ScenarioGeneratorService } from "./scenario-generator.service";
@@ -226,6 +226,14 @@ export class ScenariosService {
     );
   }
 
+  async proposeRepair(projectId: string, scenarioId: string, input: { model?: unknown; errors?: unknown }) {
+    return this.testCodeGenerator.proposeRepair(projectId, scenarioId, input);
+  }
+
+  async applyRepair(projectId: string, scenarioId: string, input: { code?: unknown; originalHash?: unknown }) {
+    return this.testCodeGenerator.applyRepair(projectId, scenarioId, input);
+  }
+
   async generateBatchTestCode(projectId: string, dto: GenerateCodeDto) {
     return await this.testCodeGenerator.generateTestsForProject(projectId, {
       scenarioIds: dto.scenarioIds,
@@ -242,11 +250,12 @@ export class ScenariosService {
     return this.pageObjectGenerator.generatePageObject(pageModel);
   }
 
-  async listTestFiles(projectId: string) {
+  async listTestFiles(projectId: string, onlyApproved = false) {
     return await this.prisma.testFile.findMany({
       where: {
         scenario: {
           projectId,
+          ...(onlyApproved ? { status: "approved" } : {}),
         },
       },
       include: {
@@ -324,22 +333,30 @@ export class ScenariosService {
       throw new NotFoundException(`Project ${projectId} not found`);
     }
 
-    // 1. Fetch all generated test files
-    const testFiles = await this.listTestFiles(projectId);
+    // 1. Fetch generated files for currently approved scenarios only
+    const testFiles = await this.listTestFiles(projectId, true);
 
-    // 2. Generate Page Objects for all pages
-    const pageObjects = [];
-    for (const page of project.pages) {
-      try {
-        const po = await this.getPageObject(projectId, page.id);
-        pageObjects.push(po);
-      } catch (err: any) {
-        this.logger.warn(`Failed to assemble page object for ${page.id}: ${err.message}`);
+    // 2. Include the page objects used when each approved spec was generated.
+    const pageObjects: Array<{ className: string; fileName: string; filePath: string; content: string }> = [];
+    for (const file of testFiles) {
+      const path = file.pageObjectPath;
+      const content = file.pageObjectContent;
+      const className = content?.match(/export\s+class\s+([A-Za-z_$][\w$]*)/)?.[1];
+      const po = path && content && className
+        ? { className, fileName: path.split("/").pop()!, filePath: path, content }
+        : file.scenario.pageId
+          ? await this.getPageObject(projectId, file.scenario.pageId)
+          : null;
+      if (!po) continue;
+      const existing = pageObjects.find(p => p.filePath === po.filePath);
+      if (existing && existing.content !== po.content) {
+        throw new BadRequestException("Approved specs reference different versions of " + po.filePath + ". Regenerate their code together.");
       }
+      if (!existing) pageObjects.push(po);
     }
 
     // 3. Generate fixtures
-    const fixtures = await this.generateFixtures(projectId);
+    const fixtures = await this.fixtureGenerator.generateFixtures(projectId, pageObjects);
 
     // 4. Generate config
     const config = await this.generatePlaywrightConfig(projectId);

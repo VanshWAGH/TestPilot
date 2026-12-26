@@ -34,26 +34,11 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { crawlJobProgress, parseCrawlJob, type CrawlProgressEvent } from "./crawl-progress";
+import { describeCrawlFailure } from "./crawl-failure";
+import { ScreenshotImage } from "./screenshot-image";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-interface CrawlProgressEvent {
-  jobId: string;
-  projectId: string;
-  status: string;
-  pagesCrawled: number;
-  pagesDiscovered: number;
-  pagesSkipped?: number;
-  currentUrl?: string;
-  currentStage?: string;
-  extractionStatus?: string;
-  thumbnailUrl?: string | null;
-  pageTitle?: string;
-  elementsCount?: number;
-  message?: string;
-  percentComplete: number;
-  timestamp: string;
-}
 
 interface DiscoveredPage {
   id: string;
@@ -127,7 +112,7 @@ function ProgressBar({ percent, status }: { percent: number; status: string }) {
       : "bg-primary";
 
   return (
-    <div className="relative w-full h-2.5 rounded-full bg-secondary/60 overflow-hidden">
+    <div role="progressbar" aria-label="Crawl progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, percent))} className="relative w-full h-2.5 rounded-full bg-secondary/60 overflow-hidden">
       <div
         className={cn("h-full rounded-full transition-all duration-500 ease-out", color)}
         style={{ width: `${percent}%` }}
@@ -184,8 +169,7 @@ function PageEventRow({ event }: { event: PageEvent }) {
     <div className="flex items-start gap-3 py-2.5 border-b border-border/40 last:border-0 group hover:bg-secondary/20 px-1 rounded transition-colors">
       <div className="shrink-0 w-16 h-10 rounded overflow-hidden bg-secondary/50 border border-border/60 flex items-center justify-center">
         {event.thumbnailUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <ScreenshotImage
             src={event.thumbnailUrl}
             alt={event.title || event.url}
             className="w-full h-full object-cover object-top"
@@ -286,11 +270,58 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
     }
   }, [selectedProjectId, loadPages]);
 
+  const jobIdRef = useRef<string | null>(null);
+  const pageLimitRef = useRef(30);
+  const [pollWarning, setPollWarning] = useState(false);
+
+  useEffect(() => {
+    pageLimitRef.current = projects.find((p) => p.id === selectedProjectId)?.maxPages ?? 30;
+  }, [projects, selectedProjectId]);
+
+  // Restore the latest persisted job when opening or switching projects.
+  useEffect(() => {
+    jobIdRef.current = null;
+    setJobId(null);
+    setStatus("idle");
+    setProgress(null);
+    setPageEvents([]);
+    setPages([]);
+    setError(null);
+    setPollWarning(false);
+    if (!selectedProjectId) return;
+    const controller = new AbortController();
+    async function restore() {
+      try {
+        const response = await fetch(`/api/crawler/projects/${selectedProjectId}/crawl/latest`, {
+          cache: "no-store", signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const job = parseCrawlJob(await response.json());
+        if (!job || controller.signal.aborted || jobIdRef.current || job.projectId !== selectedProjectId) return;
+        jobIdRef.current = job.id;
+      setJobId(job.id);
+        setStatus(job.status);
+        setProgress(crawlJobProgress(job, pageLimitRef.current));
+        if (job.status === "failed") setError(job.errorLog || "Crawl job failed");
+      } catch {
+        // The page can still start a new job if the latest status is unavailable.
+      }
+    }
+    void restore();
+    return () => controller.abort();
+  }, [selectedProjectId]);
+
   // WebSocket connection
   useEffect(() => {
     if (!selectedProjectId) return;
 
     const socket = io(WS_URL, {
+      auth: (callback) => {
+        void fetch("/api/crawler/auth/socket-token", { cache: "no-store" })
+          .then(async (response) => response.ok ? response.json() : null)
+          .then((data) => callback({ token: data?.token }))
+          .catch(() => callback({}));
+      },
       transports: ["websocket", "polling"],
       reconnectionAttempts: 5,
     });
@@ -299,12 +330,14 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
     socket.on("connect", () => {
       setIsConnected(true);
       socket.emit("subscribe:project", { projectId: selectedProjectId });
-      if (jobId) socket.emit("subscribe:crawl", { jobId });
+      if (jobIdRef.current) socket.emit("subscribe:crawl", { jobId: jobIdRef.current });
     });
 
     socket.on("disconnect", () => setIsConnected(false));
 
     socket.on("crawl:progress", (ev: CrawlProgressEvent) => {
+      if (ev.projectId !== selectedProjectId || (jobIdRef.current && ev.jobId !== jobIdRef.current)) return;
+      if (!jobIdRef.current) { jobIdRef.current = ev.jobId; setJobId(ev.jobId); }
       setProgress(ev);
       setStatus(ev.status);
 
@@ -348,12 +381,21 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
       }
     });
 
-    socket.on("crawl:completed", () => {
+    socket.on("crawl:completed", (ev: { jobId: string; projectId: string }) => {
+      if (ev.projectId !== selectedProjectId || (jobIdRef.current && ev.jobId !== jobIdRef.current)) return;
       setStatus("completed");
+      setProgress((previous) => previous ? { ...previous, status: "completed", percentComplete: 100 } : previous);
+      void fetch(`/api/crawler/crawl/jobs/${ev.jobId}`, { cache: "no-store" })
+        .then((response) => response.ok ? response.json() : null)
+        .then((value) => {
+          const job = parseCrawlJob(value);
+          if (job && jobIdRef.current === job.id) setProgress((previous) => crawlJobProgress(job, pageLimitRef.current, previous));
+        }).catch(() => {});
       loadPages(selectedProjectId);
     });
 
-    socket.on("crawl:failed", (ev: any) => {
+    socket.on("crawl:failed", (ev: { jobId: string; projectId: string; error?: string }) => {
+      if (ev.projectId !== selectedProjectId || (jobIdRef.current && ev.jobId !== jobIdRef.current)) return;
       setStatus("failed");
       setError(ev.error || "Crawl job failed");
     });
@@ -361,7 +403,48 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
     return () => {
       socket.disconnect();
     };
-  }, [selectedProjectId, jobId, loadPages]);
+  }, [selectedProjectId, loadPages]);
+
+  // Poll persisted status even when the live feed is unavailable.
+  useEffect(() => {
+    if (!jobId || (status !== "pending" && status !== "in_progress")) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    async function poll() {
+      try {
+        const response = await fetch(`/api/crawler/crawl/jobs/${jobId}`, {
+          cache: "no-store", signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Status unavailable");
+        const job = parseCrawlJob(await response.json());
+        if (!job || job.id !== jobId || job.projectId !== selectedProjectId) throw new Error("Invalid job status");
+        if (controller.signal.aborted) return;
+        failures = 0;
+        setPollWarning(false);
+        setProgress((previous) => crawlJobProgress(job, pageLimitRef.current, previous));
+        setStatus(job.status);
+        if (job.status === "completed") {
+          if (selectedProjectId) loadPages(selectedProjectId);
+          return;
+        }
+        if (job.status === "failed") {
+          setError(job.errorLog || "Crawl job failed");
+          return;
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        failures++;
+        setPollWarning(failures >= 2);
+      }
+      if (!controller.signal.aborted) timer = setTimeout(() => void poll(), 3000);
+    }
+    void poll();
+    return () => {
+      controller.abort();
+      if (timer) clearTimeout(timer);
+    };
+  }, [jobId, status, selectedProjectId, loadPages]);
 
   // Re-subscribe when jobId changes
   useEffect(() => {
@@ -377,6 +460,9 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
     setError(null);
     setPageEvents([]);
     setProgress(null);
+    jobIdRef.current = null;
+    setJobId(null);
+    setPollWarning(false);
     setStatus("pending");
 
     try {
@@ -397,6 +483,7 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
       }
 
       const job = await res.json();
+      jobIdRef.current = job.id;
       setJobId(job.id);
       setStatus("in_progress");
       if (socketRef.current?.connected) {
@@ -443,7 +530,7 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
   };
 
   const canCrawl = !!selectedProjectId && status !== "in_progress" && status !== "pending";
-  const percentComplete = progress?.percentComplete ?? 0;
+  const percentComplete = status === "completed" ? 100 : progress?.percentComplete ?? 0;
   const currentProject = projects.find((p) => p.id === selectedProjectId);
 
   return (
@@ -556,11 +643,13 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
         </div>
       )}
 
-      {/* Error banner */}
       {error && (
-        <div className="flex items-start gap-3 p-4 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
-          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-          <span>{error}</span>
+        <div role="alert" className="flex items-start gap-3 rounded-lg border border-red-500/30 bg-red-500/5 p-4 text-sm">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+          <div className="min-w-0 space-y-1">
+            <p className="font-semibold text-foreground">{describeCrawlFailure(error).title}</p>
+            <p className="text-muted-foreground">{describeCrawlFailure(error).description}</p>
+          </div>
         </div>
       )}
 
@@ -575,11 +664,13 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
                 <Compass className="w-4 h-4 text-primary animate-spin" />
                 Live Crawl Telemetry
               </span>
-              <span className="font-mono text-foreground font-bold">{percentComplete}%</span>
+              <span className="font-mono text-foreground font-bold">{status === "in_progress" && !progress?.pagesCrawled ? "Waiting for first page" : status === "in_progress" ? `~${percentComplete}%` : `${percentComplete}%`}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <ProgressBar percent={percentComplete} status={status} />
+            {pollWarning && <p role="status" className="text-sm text-amber-600">Status updates are temporarily unavailable. Retrying automatically.</p>}
+            {status === "in_progress" && !isConnected && !pollWarning && <p className="text-xs text-muted-foreground">Live feed offline. Checking saved progress every 3 seconds.</p>}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3 rounded-lg bg-secondary/30 border border-border/50 text-center">
@@ -718,8 +809,7 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
                 >
                   <div className="aspect-video bg-secondary/60 overflow-hidden flex items-center justify-center relative">
                     {p.screenshotThumbnailUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
+                      <ScreenshotImage
                         src={p.screenshotThumbnailUrl}
                         alt={p.title || p.route}
                         className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
@@ -764,8 +854,7 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
               {/* Screenshot preview */}
               {inspectPage.latestSnapshot?.screenshotUrl && (
                 <div className="rounded-lg border border-border/60 overflow-hidden max-h-56 bg-secondary/40 flex items-center justify-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <ScreenshotImage
                     src={inspectPage.latestSnapshot.screenshotUrl}
                     alt={inspectPage.title || "Screenshot"}
                     className="w-full h-full object-cover object-top"
