@@ -29,6 +29,18 @@ describe("setup bundle", () => {
     expect(result.issues).toHaveLength(3);
     expect(buildSetupBundle({}).issues).toContain("Generate test code for at least one scenario first.");
   });
+  it("limits discovery and typechecking to reviewed files", () => {
+    const result = buildSetupBundle({
+      testFiles: [{ testFilePath: "tests/approved.spec.ts", testContent: "test('approved', () => {});" }],
+      config: { content: "export default {\n  testDir: './tests',\n};" }
+    });
+    const config = result.files.find(f => f.path === "playwright.config.ts")!.content;
+    const tsconfig = JSON.parse(result.files.find(f => f.path === "tsconfig.json")!.content);
+    expect(config).toContain('testMatch: ["**/tests/approved.spec.ts"]');
+    expect(tsconfig.files).toContain("tests/approved.spec.ts");
+    expect(tsconfig.include).toEqual([]);
+  });
+
   it("compares existing files without treating line endings as changes", () => {
     const file = { path: "a.ts", content: "one\ntwo" };
     expect(compareSetupFile(file)).toBe("unchecked");

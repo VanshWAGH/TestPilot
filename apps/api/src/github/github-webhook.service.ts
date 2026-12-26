@@ -70,7 +70,10 @@ export class GitHubWebhookService {
 
     // 1. Verify signature if secret configured
     const secret = process.env.GITHUB_WEBHOOK_SECRET;
-    if (secret && signature && rawBody) {
+    if (!secret || !signature || !rawBody) {
+      throw new UnauthorizedException("GitHub webhook signature is required");
+    }
+    {
       const isValid = this.verifySignature(rawBody, signature, secret);
       if (!isValid) {
         throw new UnauthorizedException("Invalid GitHub webhook HMAC SHA256 signature");

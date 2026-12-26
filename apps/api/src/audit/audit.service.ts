@@ -66,7 +66,7 @@ export class AuditService {
   /**
    * Queries audit logs with pagination, search, action and resource filters.
    */
-  async queryLogs(query: AuditQueryDto): Promise<{
+  async queryLogs(query: AuditQueryDto, workspaceIds?: string[]): Promise<{
     items: any[];
     total: number;
     page: number;
@@ -77,7 +77,7 @@ export class AuditService {
     const limit = Number(query.limit) || 25;
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: any = workspaceIds ? { workspaceId: { in: workspaceIds } } : {};
 
     if (query.projectId) {
       where.projectId = query.projectId;

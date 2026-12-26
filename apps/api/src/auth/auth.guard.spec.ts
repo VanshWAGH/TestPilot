@@ -20,6 +20,7 @@ describe("AuthGuard", () => {
     guard = new AuthGuard(
       mockReflector as Reflector,
       mockAuthService as GitHubAuthService,
+      { authorize: vi.fn().mockResolvedValue(undefined) } as any,
     );
   });
 

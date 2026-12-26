@@ -6,7 +6,7 @@ describe("CrawlerGateway", () => {
   let mockServer: any;
 
   beforeEach(() => {
-    gateway = new CrawlerGateway();
+    gateway = new CrawlerGateway({} as any, { authorize: vi.fn().mockResolvedValue(undefined) } as any);
     mockServer = {
       to: vi.fn().mockReturnThis(),
       emit: vi.fn(),
@@ -14,24 +14,40 @@ describe("CrawlerGateway", () => {
     gateway.server = mockServer;
   });
 
-  it("handles project room subscription", () => {
+  it("rejects unauthenticated socket handshakes", async () => {
+    let middleware: any;
+    gateway.afterInit({ use: (fn: any) => { middleware = fn; } } as any);
+    const next = vi.fn();
+    await middleware({ handshake: { auth: {} }, data: {} }, next);
+    expect(next).toHaveBeenCalledWith(expect.any(Error));
+  });
+
+  it("rejects subscriptions when project authorization fails", async () => {
+    const access = { authorize: vi.fn().mockRejectedValue(new Error("Forbidden")) };
+    const protectedGateway = new CrawlerGateway({} as any, access as any);
+    const socket = { data: { user: {} }, join: vi.fn() };
+    await expect(protectedGateway.handleSubscribeProject(socket as any, { projectId: "other" })).rejects.toThrow("Forbidden");
+    expect(socket.join).not.toHaveBeenCalled();
+  });
+
+  it("handles project room subscription", async () => {
     const mockSocket: any = {
       id: "sock-1",
       join: vi.fn(),
     };
 
-    const result = gateway.handleSubscribeProject(mockSocket, { projectId: "proj-1" });
+    const result = await gateway.handleSubscribeProject(mockSocket, { projectId: "proj-1" });
     expect(mockSocket.join).toHaveBeenCalledWith("project:proj-1");
     expect(result).toEqual({ event: "subscribed", room: "project:proj-1" });
   });
 
-  it("handles crawl room subscription", () => {
+  it("handles crawl room subscription", async () => {
     const mockSocket: any = {
       id: "sock-1",
       join: vi.fn(),
     };
 
-    const result = gateway.handleSubscribeCrawl(mockSocket, { jobId: "job-1" });
+    const result = await gateway.handleSubscribeCrawl(mockSocket, { jobId: "job-1" });
     expect(mockSocket.join).toHaveBeenCalledWith("crawl:job-1");
     expect(result).toEqual({ event: "subscribed", room: "crawl:job-1" });
   });

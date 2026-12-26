@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { IS_PUBLIC_KEY } from "./public.decorator";
+import { ProjectAccessService } from "./project-access.service";
 import { GitHubAuthService } from "./github-auth.service";
 
 @Injectable()
@@ -13,6 +14,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly authService: GitHubAuthService,
+    private readonly projectAccess: ProjectAccessService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -38,6 +40,7 @@ export class AuthGuard implements CanActivate {
         );
         request.auth = { sub: "user_demo_development" };
         request.user = dbUser;
+        await this.projectAccess.authorize(request, dbUser);
         return true;
       }
       throw new UnauthorizedException("Missing Authorization header");
@@ -60,12 +63,13 @@ export class AuthGuard implements CanActivate {
       );
       request.auth = { sub: "user_demo_development" };
       request.user = dbUser;
+      await this.projectAccess.authorize(request, dbUser);
       return true;
     }
 
     try {
       const payload = await this.authService.verifyToken(token);
-      if (!payload || !payload.sub) {
+      if (!payload || !payload.sub || payload.purpose) {
         throw new UnauthorizedException(
           "Invalid token payload: missing sub claim",
         );
@@ -80,12 +84,12 @@ export class AuthGuard implements CanActivate {
 
       request.auth = payload;
       request.user = dbUser;
-
-      return true;
     } catch (error) {
       throw new UnauthorizedException(
         error instanceof Error ? error.message : "Authentication failed",
       );
     }
+    await this.projectAccess.authorize(request, request.user);
+    return true;
   }
 }

@@ -18,6 +18,7 @@ import {
   Code2,
   FileCode2,
   GitPullRequest,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -136,55 +137,60 @@ export function ScenariosDashboard({
     }
   };
 
+  const [deleteError, setDeleteError] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
+  const handleDelete = async (ids: string[]) => {
+    if (!selectedProjectId || !ids.length || !window.confirm(
+      "Permanently delete " + ids.length + " scenario(s) and their generated files? GitHub files will remain."
+    )) return;
+    setIsDeleting(true);
+    setDeleteError("");
+    try {
+      const results = await Promise.allSettled(ids.map(async id => {
+        const response = await fetch("/api/scenarios/projects/" + selectedProjectId + "/scenarios/" + id, { method: "DELETE" });
+        if (!response.ok) throw new Error("Could not delete scenario " + id + " (HTTP " + response.status + ").");
+      }));
+      const failed = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+      if (failed.length) setDeleteError(failed.length + " scenario(s) could not be deleted. Refresh and retry.");
+      setSelectedIds([]);
+      await fetchScenarios();
+    } finally { setIsDeleting(false); }
+  };
+
   // Inline single status change
   const handleStatusChange = async (id: string, status: "approved" | "rejected") => {
-    // Optimistic UI update
-    setScenarios((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, status } : s))
-    );
-
+    setReviewError("");
     try {
-      await fetch(
-        `/api/scenarios/projects/${selectedProjectId}/scenarios/${id}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status }),
-        }
-      );
+      const response = await fetch(`/api/scenarios/projects/${selectedProjectId}/scenarios/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (!response.ok) throw new Error("Review failed");
+      await fetchScenarios();
     } catch {
-      // Revert on failure
-      fetchScenarios();
+      setReviewError("Review could not be saved. Refresh and try again.");
+      void fetchScenarios();
     }
   };
 
-  // Batch approve / reject
   const handleBatchAction = async (action: "approve" | "reject") => {
-    if (selectedIds.length === 0) return;
+    if (!selectedIds.length) return;
+    setReviewError("");
     setIsBatchUpdating(true);
-
-    const newStatus = action === "approve" ? "approved" : "rejected";
-
-    // Optimistic update
-    setScenarios((prev) =>
-      prev.map((s) => (selectedIds.includes(s.id) ? { ...s, status: newStatus } : s))
-    );
-
     try {
-      await fetch(
-        `/api/scenarios/projects/${selectedProjectId}/scenarios/batch-approve`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            scenarioIds: selectedIds,
-            action,
-          }),
-        }
-      );
+      const response = await fetch(`/api/scenarios/projects/${selectedProjectId}/scenarios/batch-approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenarioIds: selectedIds, action }),
+      });
+      if (!response.ok) throw new Error("Review failed");
       setSelectedIds([]);
+      await fetchScenarios();
     } catch {
-      fetchScenarios();
+      setReviewError("Selected reviews could not be saved. Refresh and try again.");
+      void fetchScenarios();
     } finally {
       setIsBatchUpdating(false);
     }
@@ -486,10 +492,16 @@ export function ScenariosDashboard({
               <X className="w-3 h-3" />
               <span>Reject Selected</span>
             </Button>
+            <Button variant="outline" size="sm" className="h-7 gap-1.5 text-rose-600 text-xs"
+              disabled={isDeleting} onClick={() => void handleDelete(selectedIds)}>
+              <Trash2 className="w-3 h-3" /> Delete Selected
+            </Button>
           </div>
         </div>
       )}
 
+      {reviewError && <p role="alert" className="text-sm text-rose-600">{reviewError}</p>}
+      {deleteError && <p role="alert" className="text-sm text-rose-600">{deleteError}</p>}
       {/* ─── Interactive Table ────────────────────────────────────────────── */}
         <ScenarioTable
           scenarios={filteredScenarios}
@@ -497,6 +509,7 @@ export function ScenariosDashboard({
           onToggleSelect={handleToggleSelect}
           onSelectAll={handleSelectAll}
           onStatusChange={handleStatusChange}
+          onDelete={(ids) => void handleDelete(ids)}
           onEdit={(sc) => setEditingScenario(sc)}
           onViewCode={(sc) => setPreviewScenario(sc)}
           onOpenGenerate={() => setShowGeneratorDialog(true)}

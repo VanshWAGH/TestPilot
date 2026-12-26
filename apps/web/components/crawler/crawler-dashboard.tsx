@@ -316,6 +316,12 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
     if (!selectedProjectId) return;
 
     const socket = io(WS_URL, {
+      auth: (callback) => {
+        void fetch("/api/crawler/auth/socket-token", { cache: "no-store" })
+          .then(async (response) => response.ok ? response.json() : null)
+          .then((data) => callback({ token: data?.token }))
+          .catch(() => callback({}));
+      },
       transports: ["websocket", "polling"],
       reconnectionAttempts: 5,
     });

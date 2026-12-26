@@ -56,8 +56,8 @@ export class DefectAnalyticsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async getAnalytics(projectId?: string): Promise<DefectAnalyticsResponse> {
-    const whereClause: any = projectId ? { projectId } : {};
+  async getAnalytics(projectId?: string, workspaceIds?: string[]): Promise<DefectAnalyticsResponse> {
+    const whereClause: any = { ...(projectId ? { projectId } : {}), ...(workspaceIds ? { project: { workspaceId: { in: workspaceIds } } } : {}) };
 
     // 1. Fetch defects
     const defects = await this.prisma.defect.findMany({

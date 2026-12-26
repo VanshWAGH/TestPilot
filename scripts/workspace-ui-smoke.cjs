@@ -4,7 +4,7 @@ const {mkdirSync,writeFileSync}=require("node:fs");
 const assert=require("node:assert/strict");
 const api=createRequire(resolve(__dirname,"../apps/api/package.json"));
 const {chromium}=api("playwright");
-const out=resolve(__dirname,"../docs/qa-preview");
+const out=process.env.QA_OUTPUT_DIR || resolve(__dirname,"../docs/qa-preview");
 mkdirSync(out,{recursive:true});
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe"});

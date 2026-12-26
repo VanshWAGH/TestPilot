@@ -8,6 +8,8 @@ import {
   ConnectedSocket,
 } from "@nestjs/websockets";
 import { Logger } from "@nestjs/common";
+import { GitHubAuthService } from "../auth/github-auth.service";
+import { ProjectAccessService } from "../auth/project-access.service";
 import { Server, Socket } from "socket.io";
 
 export interface WsCrawlProgressPayload {
@@ -37,6 +39,23 @@ export interface WsCrawlProgressPayload {
 export class CrawlerGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(CrawlerGateway.name);
 
+  constructor(private readonly auth: GitHubAuthService, private readonly access: ProjectAccessService) {}
+
+  afterInit(server: Server) {
+    server.use(async (client, next) => {
+      try {
+        const token = client.handshake.auth?.token;
+        if (typeof token !== "string") throw new Error("Missing token");
+        const payload = await this.auth.verifyToken(token);
+        if (payload.purpose !== "crawl_socket") throw new Error("Invalid token purpose");
+        client.data.user = await this.auth.syncUserWithDatabase(payload.sub);
+        next();
+      } catch {
+        next(new Error("Unauthorized"));
+      }
+    });
+  }
+
   @WebSocketServer()
   server: Server;
 
@@ -50,11 +69,12 @@ export class CrawlerGateway implements OnGatewayConnection, OnGatewayDisconnect 
 
   /** Client subscribes to all events for a project room */
   @SubscribeMessage("subscribe:project")
-  handleSubscribeProject(
+  async handleSubscribeProject(
     @ConnectedSocket() client: Socket,
     @MessageBody() data: { projectId: string },
   ) {
     if (data?.projectId) {
+      await this.access.authorize({ params: { projectId: data.projectId } }, client.data?.user);
       const room = `project:${data.projectId}`;
       client.join(room);
       this.logger.debug(`Client ${client.id} joined room ${room}`);
@@ -64,11 +84,12 @@ export class CrawlerGateway implements OnGatewayConnection, OnGatewayDisconnect 
 
   /** Client subscribes to a specific crawl job room */
   @SubscribeMessage("subscribe:crawl")
-  handleSubscribeCrawl(
+  async handleSubscribeCrawl(
     @ConnectedSocket() client: Socket,
     @MessageBody() data: { jobId: string },
   ) {
     if (data?.jobId) {
+      await this.access.authorize({ params: { jobId: data.jobId } }, client.data?.user);
       const room = `crawl:${data.jobId}`;
       client.join(room);
       this.logger.debug(`Client ${client.id} joined room ${room}`);

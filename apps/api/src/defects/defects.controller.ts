@@ -8,11 +8,16 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Headers,
+  UnauthorizedException,
   Inject,
   forwardRef,
   Optional,
   NotFoundException,
 } from "@nestjs/common";
+import { workspaceIdsForUser } from "../auth/project-access.service";
+import { CurrentUser } from "../auth/current-user.decorator";
+import { timingSafeEqual } from "crypto";
 import { AuthGuard } from "../auth/auth.guard";
 import { Public } from "../auth/public.decorator";
 import { DefectCreationService } from "./defect-creation.service";
@@ -61,12 +66,13 @@ export class DefectsController {
 
   @Get("defects")
   async listAllDefects(
-    @Query("projectId") projectId?: string,
-    @Query("status") status?: string,
-    @Query("severity") severity?: string,
-    @Query("search") search?: string,
+    @Query("projectId") projectId: string | undefined,
+    @Query("status") status: string | undefined,
+    @Query("severity") severity: string | undefined,
+    @Query("search") search: string | undefined,
+    @CurrentUser() user?: any,
   ): Promise<any> {
-    const where: any = {};
+    const where: any = { project: { workspaceId: { in: workspaceIdsForUser(user) } } };
     if (projectId) where.projectId = projectId;
     if (status) where.status = status;
     if (severity) where.severity = severity;
@@ -104,11 +110,11 @@ export class DefectsController {
   // ─── Task 5.8: Defect Dashboard Analytics ────────────────────────────────
 
   @Get("defects/analytics")
-  async getGlobalAnalytics(@Query("projectId") projectId?: string) {
+  async getGlobalAnalytics(@Query("projectId") projectId: string | undefined, @CurrentUser() user?: any) {
     if (!this.analyticsService) {
       return { totalDefects: 0, bySeverity: {}, byStatus: {}, avgTimeToFixHours: 0, verificationMetrics: {} };
     }
-    return this.analyticsService.getAnalytics(projectId);
+    return this.analyticsService.getAnalytics(projectId, workspaceIdsForUser(user));
   }
 
   @Get("projects/:projectId/defects/analytics")
@@ -246,7 +252,6 @@ export class DefectsController {
 
   // ─── Task 5.6: Ingest Defect Verification Results ─────────────────────────
 
-  @Public()
   @Post("defects/verification-result")
   @HttpCode(HttpStatus.OK)
   async handleVerificationResult(@Body() dto: VerificationResultDto) {
@@ -282,7 +287,13 @@ export class DefectsController {
   @Public()
   @Post("jira/webhook")
   @HttpCode(HttpStatus.OK)
-  async handleJiraWebhook(@Body() payload: any) {
+  async handleJiraWebhook(@Body() payload: any, @Headers("x-testpilot-webhook-secret") supplied?: string) {
+    const expected = process.env.JIRA_WEBHOOK_SECRET;
+    const actualBytes = Buffer.from(supplied ?? "");
+    const expectedBytes = Buffer.from(expected ?? "");
+    if (!expected || actualBytes.length !== expectedBytes.length || !timingSafeEqual(actualBytes, expectedBytes)) {
+      throw new UnauthorizedException("Invalid Jira webhook secret");
+    }
     if (!this.jiraService) {
       return { received: true, message: "JiraService not enabled" };
     }

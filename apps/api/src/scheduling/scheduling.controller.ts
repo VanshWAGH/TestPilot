@@ -11,6 +11,8 @@ import {
   HttpCode,
   HttpStatus,
 } from "@nestjs/common";
+import { workspaceIdsForUser } from "../auth/project-access.service";
+import { CurrentUser } from "../auth/current-user.decorator";
 import { AuthGuard } from "../auth/auth.guard";
 import { SchedulingService } from "./scheduling.service";
 import { OrphanCleanupService } from "./orphan-cleanup.service";
@@ -26,8 +28,8 @@ export class SchedulingController {
   ) {}
 
   @Get("schedules")
-  async listAllSchedules(@Query("projectId") projectId?: string): Promise<any[]> {
-    return this.schedulingService.listSchedules(projectId);
+  async listAllSchedules(@Query("projectId") projectId?: string, @CurrentUser() user?: any): Promise<any[]> {
+    return this.schedulingService.listSchedules(projectId, workspaceIdsForUser(user));
   }
 
   @Get("projects/:projectId/schedules")

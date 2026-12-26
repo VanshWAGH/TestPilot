@@ -37,6 +37,21 @@ export function validateSetupFiles(input: unknown, validator: Pick<DryRunValidat
   for (const file of files.filter(f => /\.[cm]?tsx?$/.test(f.filePath))) {
     const source = ts.createSourceFile(file.filePath, file.content, ts.ScriptTarget.Latest, true);
     const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+          node.arguments.length && ts.isStringLiteralLike(node.arguments[0])) {
+        const method = node.expression.name.text;
+        const argument = node.arguments[0].text.trim();
+        const message = method === "locator" && argument.startsWith("page.")
+          ? "Call Playwright locator methods directly; locator() expects a selector."
+          : method === "getByRole" && argument === "a"
+            ? "Use the ARIA role link for anchor elements."
+            : null;
+        if (message) {
+          const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+          diagnostics.push({ file: file.filePath, line, column: 1, severity: "error",
+            message, code: "INVALID_PLAYWRIGHT_LOCATOR" });
+        }
+      }
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
           node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
         const specifier = node.moduleSpecifier.text;

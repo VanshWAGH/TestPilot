@@ -33,7 +33,7 @@ describe("SchedulingController", () => {
 
   it("GET /schedules lists all schedules", async () => {
     const result = await controller.listAllSchedules();
-    expect(mockService.listSchedules).toHaveBeenCalledWith(undefined);
+    expect(mockService.listSchedules).toHaveBeenCalledWith(undefined, []);
     expect(result).toHaveLength(1);
   });
 

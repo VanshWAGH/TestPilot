@@ -1,5 +1,6 @@
 import { Controller, Get, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import { GitHubAuthService } from "./github-auth.service";
 import { AuthGuard } from "./auth.guard";
 import { CurrentUser } from "./current-user.decorator";
 import { Public } from "./public.decorator";
@@ -7,6 +8,14 @@ import { Public } from "./public.decorator";
 @ApiTags("Auth")
 @Controller("auth")
 export class AuthController {
+  constructor(private readonly authService: GitHubAuthService) {}
+
+  @Get("socket-token")
+  @UseGuards(AuthGuard)
+  async socketToken(@CurrentUser() user: any) {
+    return { token: this.authService.signToken({ sub: user.clerkId, purpose: "crawl_socket" }, 120) };
+  }
+
   @Get("me")
   @UseGuards(AuthGuard)
   @ApiBearerAuth()

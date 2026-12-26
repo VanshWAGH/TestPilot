@@ -9,7 +9,7 @@ import { Logger } from "nestjs-pino";
 import { IoAdapter } from "@nestjs/platform-socket.io";
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   app.useBodyParser("json", { limit: "4mb" });
 
   // Use Pino logger globally (structured JSON in production, pretty in dev)
