@@ -29,6 +29,7 @@ export function TriggerRunDialog({
 }: TriggerRunDialogProps) {
   const [testTags, setTestTags] = useState("");
   const [browser, setBrowser] = useState("chromium");
+  const [runner, setRunner] = useState("github-hosted");
   const [environmentId, setEnvironmentId] = useState(
     project.environments?.find((e) => e.isDefault)?.id ||
       project.environments?.[0]?.id ||
@@ -45,6 +46,7 @@ export function TriggerRunDialog({
       const payload: Record<string, any> = {
         triggerType: "manual",
         browser,
+        runner,
       };
 
       if (environmentId) {
@@ -152,6 +154,23 @@ export function TriggerRunDialog({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Runner selection */}
+          <div className="space-y-1.5">
+            <label className="font-medium text-foreground" htmlFor="workflow-runner">Workflow runner</label>
+            <select
+              id="workflow-runner"
+              value={runner}
+              onChange={(e) => setRunner(e.target.value)}
+              className="w-full h-9 rounded-lg border border-input bg-secondary/30 px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value="github-hosted" className="bg-card text-foreground">GitHub-hosted (ubuntu-latest)</option>
+              <option value="self-hosted" className="bg-card text-foreground">Self-hosted (same network as target)</option>
+            </select>
+            <p className="text-[11px] text-muted-foreground">
+              If GitHub-hosted access is blocked by the site, register a trusted self-hosted Actions runner on a machine that can open the target, then select it here.
+            </p>
           </div>
 
           {/* Test tags filter */}

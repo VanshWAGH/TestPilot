@@ -39,6 +39,11 @@ export class TriggerRunDto {
   @IsIn(["chromium", "firefox", "webkit", "all"])
   browser?: string;
 
+  @ApiPropertyOptional({ description: "Workflow runner. Self-hosted requires a registered GitHub Actions runner on the repository.", enum: ["github-hosted", "self-hosted"], default: "github-hosted" })
+  @IsOptional()
+  @IsIn(["github-hosted", "self-hosted"])
+  runner?: string;
+
   @ApiPropertyOptional({
     description: "Specific Git branch or ref to dispatch regression workflow on.",
     example: "heal/DEF-104-update-locator",
