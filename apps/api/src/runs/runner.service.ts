@@ -134,8 +134,10 @@ export class RunnerService {
       environment: environment?.name ?? dto.environmentId ?? "staging",
       test_tags: dto.testTags ?? "",
       browser: dto.browser ?? "chromium",
-      runner: dto.runner ?? "github-hosted",
     };
+    // Older user repositories have not exported the runner input yet. Omit the
+    // default so those workflows continue to dispatch on their configured runner.
+    if (dto.runner === "self-hosted") inputs.runner = dto.runner;
 
     let githubWorkflowRunId: string | null = null;
 
@@ -191,9 +193,12 @@ export class RunnerService {
         where: { id: testRun.id },
         data: { status: "cancelled", completedAt: new Date() },
       });
-      throw new BadRequestException(
-        `Failed to dispatch GitHub Actions workflow: ${err.message}`,
-      );
+      const message = String(err?.message || "Unknown GitHub Actions error.");
+      const staleRunnerInput = err?.status === 422 &&
+        /unexpected inputs provided/i.test(message) && /runner/i.test(message);
+      throw new BadRequestException(staleRunnerInput
+        ? "Your test repository's regression.yml is outdated and does not declare the runner input. Re-export the setup bundle from TestPilot, update .github/workflows/regression.yml in the test repository, and dispatch again. You can select GitHub-hosted until that workflow is updated."
+        : `Failed to dispatch GitHub Actions workflow: ${message}`);
     }
 
     return {
