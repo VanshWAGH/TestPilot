@@ -180,11 +180,21 @@ export function TriggerRunDialog({
               className="w-full h-9 rounded-lg border border-input bg-secondary/30 px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
             >
               <option value="github-hosted" className="bg-card text-foreground">GitHub-hosted (ubuntu-latest)</option>
-              <option value="self-hosted" className="bg-card text-foreground">Self-hosted (same network as target)</option>
+              <option value="self-hosted" className="bg-card text-foreground">Self-hosted (target-access runner)</option>
             </select>
             <p className="text-[11px] text-muted-foreground">
-              If GitHub-hosted access is blocked by the site, register a trusted self-hosted Actions runner on a machine that can open the target, then select it here.
+              If GitHub-hosted access is blocked, register a trusted runner on the network where local Playwright can open the target, assign it the <code>testpilot-target</code> label, and keep it online.
             </p>
+            {runner === "self-hosted" && project.githubTestRepo && (
+              <a
+                href={`https://github.com/${project.githubTestRepo}/settings/actions/runners/new`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-block text-[11px] font-medium text-primary underline underline-offset-2"
+              >
+                Register or manage this repository’s runner
+              </a>
+            )}
           </div>
 
           {/* Test tags filter */}

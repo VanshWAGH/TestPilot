@@ -263,6 +263,7 @@ export function RunDetailView({ runId }: RunDetailProps) {
               {run.preflightResult.code}: {run.preflightResult.message}
             </p>
             <p className="text-muted-foreground">Suite version <span className="font-mono">{String(run.preflightResult.suiteVersion || "unknown").slice(0, 12)}</span></p>
+            {run.preflightResult.runner && <p className="text-muted-foreground">Runner {run.preflightResult.runner.type || "unknown"}{run.preflightResult.runner.name ? " · " + run.preflightResult.runner.name : ""}{run.preflightResult.runner.os ? " · " + run.preflightResult.runner.os : ""}</p>}
             <Button size="sm" variant="outline" disabled={checkingVersion} onClick={() => void checkSuiteVersion()}>{checkingVersion ? "Checking…" : "Compare with current suite"}</Button>
             {versionCheck && <p role="status">{versionCheck}</p>}
             {Array.isArray(run.preflightResult.checks) && run.preflightResult.checks.some((c: any) => c.warnings?.length) && (

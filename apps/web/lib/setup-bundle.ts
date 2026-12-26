@@ -89,6 +89,13 @@ for (const [name, command] of checks) {
 }
 console.log("\\nRequested checks passed.");
 `);
+  add("scripts/install-dependencies.cjs", `const { existsSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const command = existsSync("package-lock.json") ? "ci" : "install";
+const result = spawnSync(npm, [command], { stdio: "inherit", env: process.env, shell: process.platform === "win32" });
+process.exit(result.status ?? 1);
+`);
   add("scripts/install-browsers.cjs", `const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const cli = path.join(path.dirname(require.resolve("@playwright/test/package.json")), "cli.js");
@@ -141,15 +148,16 @@ on:
         options: [github-hosted, self-hosted]
 jobs:
   playwright-tests:
-    runs-on: \${{ inputs.runner == 'self-hosted' && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: \${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","testpilot-target"]') || 'ubuntu-latest' }}
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+        run: node scripts/install-dependencies.cjs
       - name: Install browsers
         env:
           BROWSER: \${{ inputs.browser }}
@@ -159,6 +167,7 @@ jobs:
         env:
           BROWSER: \${{ inputs.browser }}
           BASE_URL: \${{ vars.TESTPILOT_BASE_URL }}
+          TESTPILOT_RUNNER: \${{ inputs.runner }}
         run: node scripts/preflight.cjs
       - name: Upload preflight report
         if: always()
@@ -208,9 +217,9 @@ jobs:
 5. Run npm test when the target application is available.
 6. Run npm run validate:setup for TypeScript and Playwright discovery checks.
 7. To execute browser tests, install the selected browsers and run npm run validate:setup -- --run-browser.
-8. The regression workflow can be run from the repository's Actions page. Use a self-hosted runner when the GitHub hosted runner cannot reach your target or the target applies network-based bot checks. In GitHub, open the test repository's Settings → Actions → Runners → New self-hosted runner and register a Linux, macOS, or Windows machine on the same network as the target. Keep that machine online and choose self-hosted when dispatching the workflow. Self-hosted runners execute repository workflow code on your machine, so only use repositories and workflows you trust.
+8. The regression workflow can be run from the repository's Actions page. Use a self-hosted runner when the GitHub-hosted runner cannot reach your target. Register a Linux, macOS, or Windows machine on the same network where local Playwright reaches the target. During setup, add the custom label testpilot-target (for example, append --labels testpilot-target to GitHub's generated config command). For an existing runner, add the label in Settings → Actions → Runners → select the runner → Labels. Keep the runner online and choose self-hosted when dispatching. Preflight checks the target from that machine before tests and reports the runner name, network errors or verification redirects. A self-hosted runner executes workflow code on its machine; use only a trusted repository and workflow.
 
-The generated configuration limits test discovery to the reviewed specs in this bundle. Older repository specs remain on disk. The generated configuration uses BASE_URL to override the target URL. Check project-specific fixtures and environment values before running. The workflow expects the browser project names in playwright.config.ts to match the selected browser. Set the repository Actions variable TESTPILOT_BASE_URL to use an accessible staging URL. CI preflight checks literal locators on each initial page and uploads its report. Dynamic locators and later page states still require test execution. Failed test traces are included in the GitHub Actions report artifact. Runs use one worker and no automatic retries to reduce burst traffic against public demo targets.
+The generated configuration limits test discovery to the reviewed specs in this bundle. Older repository specs remain on disk. The generated configuration uses BASE_URL to override the target URL. Check project-specific fixtures and environment values before running. The workflow expects the browser project names in playwright.config.ts to match the selected browser. Set the repository Actions variable TESTPILOT_BASE_URL to use an accessible staging URL. CI preflight checks literal locators on each initial page and uploads its report. Dynamic locators and later page states still require test execution. Failed test traces are included in the GitHub Actions report artifact. Runs use one worker and no automatic retries to reduce burst traffic against public demo targets. Self-hosted mode selects only runners with the testpilot-target label.
 `);
   return { files, issues };
 }
