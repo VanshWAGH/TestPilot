@@ -165,7 +165,7 @@ test.describe('Add Backpack to Shopping Cart', () => {
       { action: "click", locator: 'page.locator("button")' },
       { action: "click", locator: "#submit" },
     ], assertions: [{ type: "url", expected: "/form" }] }, po);
-    expect(code).toContain("await page.locator(" + JSON.stringify('[data-testid="inputText"], [data-test="inputText"], [data-cy="inputText"]') + ').fill("hello")');
+    expect(code).toContain("await page.locator(" + JSON.stringify('[data-testid="inputText"], [data-test="inputText"], [data-qa="inputText"], [data-cy="inputText"], [id="inputText"]') + ').fill("hello")');
     expect(code).toContain('await page.getByRole("link", { name: "Home" }).click()');
     expect(code).toContain('await page.locator("button").click()');
     expect(code).toContain('await page.locator("#submit").click()');

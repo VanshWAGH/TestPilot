@@ -1,4 +1,5 @@
 "use client";
+import { rememberWorkspaceProject } from "@/components/workspace/project-selection";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
@@ -216,7 +217,7 @@ export function HealingDashboard({ initialProjects }: HealingDashboardProps) {
             <FolderGit2 className="w-4 h-4 text-muted-foreground shrink-0" />
             <select
               value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
+              onChange={(e) => setSelectedProjectId(rememberWorkspaceProject(e.target.value))}
               className="bg-transparent text-xs text-foreground focus:outline-none cursor-pointer w-full"
             >
               {projects.map((p) => (

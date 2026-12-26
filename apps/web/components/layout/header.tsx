@@ -1,4 +1,6 @@
 "use client";
+import { clearRememberedWorkspaceProject } from "@/components/workspace/project-selection";
+import { clearWorkspaceProjects } from "@/components/workspace/project-cache";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -46,6 +48,8 @@ export function Header() {
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
+    clearRememberedWorkspaceProject();
+    clearWorkspaceProjects();
     setUser(null);
     router.push("/sign-in");
     router.refresh();

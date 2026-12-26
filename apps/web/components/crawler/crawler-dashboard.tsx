@@ -1,4 +1,6 @@
 "use client";
+import { rememberWorkspaceProject, rememberedWorkspaceProject } from "@/components/workspace/project-selection";
+import { useCachedWorkspaceProjects } from "@/components/workspace/project-cache";
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
@@ -212,7 +214,7 @@ interface CrawlerDashboardProps {
 }
 
 export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboardProps) {
-  const [projects, setProjects] = useState<ProjectOption[]>([]);
+  const { projects, error: workspaceError, refresh: refreshProjects } = useCachedWorkspaceProjects();
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(initialProjectId);
   const [status, setStatus] = useState<string>("idle");
   const [progress, setProgress] = useState<CrawlProgressEvent | null>(null);
@@ -238,19 +240,11 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
     }
   }, [pageEvents]);
 
-  // Load project list
   useEffect(() => {
-    fetch("/api/projects")
-      .then((r) => r.json())
-      .then((data: any) => {
-        const list = Array.isArray(data) ? data : data.data || [];
-        setProjects(list);
-        if (!selectedProjectId && list.length > 0) {
-          setSelectedProjectId(list[0].id);
-        }
-      })
-      .catch(() => {});
-  }, [selectedProjectId]);
+    if (selectedProjectId || !projects.length) return;
+    const remembered = rememberedWorkspaceProject();
+    setSelectedProjectId(projects.find(p => p.id === remembered)?.id ?? projects[0].id);
+  }, [projects, selectedProjectId]);
 
   // Load existing pages for the selected project
   const loadPages = useCallback((projId: string) => {
@@ -437,14 +431,17 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
         failures++;
         setPollWarning(failures >= 2);
       }
-      if (!controller.signal.aborted) timer = setTimeout(() => void poll(), 3000);
+      if (!controller.signal.aborted) {
+        const delay = document.hidden ? 30000 : failures ? Math.min(30000, 3000 * 2 ** failures) : isConnected ? 15000 : 3000;
+        timer = setTimeout(() => void poll(), delay);
+      }
     }
     void poll();
     return () => {
       controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [jobId, status, selectedProjectId, loadPages]);
+  }, [jobId, status, selectedProjectId, loadPages, isConnected]);
 
   // Re-subscribe when jobId changes
   useEffect(() => {
@@ -556,7 +553,7 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
               <FolderGit2 className="w-3.5 h-3.5 text-primary" />
               <select
                 value={selectedProjectId || ""}
-                onChange={(e) => setSelectedProjectId(e.target.value)}
+                onChange={(e) => setSelectedProjectId(rememberWorkspaceProject(e.target.value))}
                 className="bg-transparent text-foreground font-medium text-xs focus:outline-none cursor-pointer"
               >
                 {projects.map((p) => (
@@ -620,6 +617,9 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
         </div>
       </div>
 
+      {workspaceError && !projects.length && <div role="alert" className="rounded-lg border border-destructive/30 p-4">
+        <p>{workspaceError}</p><Button variant="outline" onClick={refreshProjects}>Retry projects</Button>
+      </div>}
       {status === "completed" && selectedProjectId && <div className="wizard-note">
         <Layers size={18} />
         <span className="flex-1">Discovery is complete. Continue to scenarios to generate and review test flows.</span>
@@ -670,7 +670,7 @@ export function CrawlerDashboard({ projectId: initialProjectId }: CrawlerDashboa
           <CardContent className="space-y-4">
             <ProgressBar percent={percentComplete} status={status} />
             {pollWarning && <p role="status" className="text-sm text-amber-600">Status updates are temporarily unavailable. Retrying automatically.</p>}
-            {status === "in_progress" && !isConnected && !pollWarning && <p className="text-xs text-muted-foreground">Live feed offline. Checking saved progress every 3 seconds.</p>}
+            {status === "in_progress" && !isConnected && !pollWarning && <p className="text-xs text-muted-foreground">Live feed offline. Checking saved progress automatically.</p>}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3 rounded-lg bg-secondary/30 border border-border/50 text-center">

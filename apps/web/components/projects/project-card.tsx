@@ -34,6 +34,7 @@ export interface ProjectCardData {
   name: string;
   baseUrl: string;
   defaultEnvironment: string;
+  environmentNames?: string[];
   crawlDepth: number;
   testTypes: string[];
   githubTestRepo: string;

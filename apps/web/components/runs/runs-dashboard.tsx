@@ -1,4 +1,5 @@
 "use client";
+import { rememberWorkspaceProject } from "@/components/workspace/project-selection";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
@@ -188,7 +189,7 @@ export function RunsDashboard({ initialProjects, openTrigger = false }: RunsDash
               <FolderGit2 className="w-4 h-4 text-primary shrink-0" />
               <select
                 value={selectedProjectId}
-                onChange={(e) => setSelectedProjectId(e.target.value)}
+                onChange={(e) => setSelectedProjectId(rememberWorkspaceProject(e.target.value))}
                 className="bg-transparent text-xs font-semibold text-foreground focus:outline-none cursor-pointer"
               >
                 {projects.map((p) => (

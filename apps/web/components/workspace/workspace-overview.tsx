@@ -16,49 +16,44 @@ export function WorkspaceOverview() {
   const [activityLoading, setActivityLoading] = useState(false);
   const [activityError, setActivityError] = useState(false);
 
+  const [days, setDays] = useState<{ date: string; count: number }[]>([]);
+  const [revision, setRevision] = useState(0);
+  function retryActivity() { refresh(); setRevision(n => n + 1); }
+
   useEffect(() => {
-    if (loading || error) return;
     const controller = new AbortController();
     setActivityLoading(true);
     setActivityError(false);
     async function load() {
       try {
-        const [lists, defectResponse] = await Promise.all([
-          Promise.all(projects.map(async p => {
-            const response = await fetch(`/api/runs/projects/${p.id}/runs?limit=50`, { cache: "no-store", signal: controller.signal });
-            if (!response.ok) throw new Error("Runs unavailable");
-            const data = await response.json();
-            return (Array.isArray(data) ? data : data.runs ?? []) as Run[];
-          })),
-          fetch("/api/defects/defects", { cache: "no-store", signal: controller.signal }),
-        ]);
-        if (!defectResponse.ok) throw new Error("Defects unavailable");
-        const items = await defectResponse.json();
-        if (!Array.isArray(items)) throw new Error("Invalid defect response");
+        const response = await fetch("/api/projects/overview", { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error("Activity unavailable");
+        const data = await response.json();
+        if (!Array.isArray(data.runs) || !Array.isArray(data.days) || typeof data.openDefects !== "number") {
+          throw new Error("Invalid activity response");
+        }
         if (controller.signal.aborted) return;
-        setRuns(lists.flat().sort((a,b) => b.createdAt.localeCompare(a.createdAt)));
-        setDefects(items.filter((d: { status: string }) => !["closed", "qa_passed"].includes(d.status)).length);
+        setRuns(data.runs);
+        setDefects(data.openDefects);
+        setDays(data.days);
       } catch {
-        if (!controller.signal.aborted) { setActivityError(true); setRuns([]); setDefects(null); }
-      } finally { if (!controller.signal.aborted) setActivityLoading(false); }
+        if (!controller.signal.aborted) setActivityError(true);
+      } finally {
+        if (!controller.signal.aborted) setActivityLoading(false);
+      }
     }
     void load();
     return () => controller.abort();
-  }, [projects, loading, error]);
+  }, [revision]);
 
   const completed = runs.filter(r => r.status === "passed" || r.status === "failed");
   const passRate = completed.length ? Math.round(completed.filter(r => r.status === "passed").length / completed.length * 100) + "%" : "—";
-  const days = (() => {
-    const today = new Date();
-    return Array.from({ length: 7 }, (_, index) => {
-      const day = new Date(today);
-      day.setUTCDate(today.getUTCDate() - 6 + index);
-      const key = day.toISOString().slice(0,10);
-      return { key, label: day.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }),
-        count: completed.filter(r => r.createdAt.slice(0,10) === key).length };
-    });
-  })();
-  const maximum = Math.max(1, ...days.map(d => d.count));
+  const chartDays = days.map(day => ({
+    key: day.date,
+    label: new Date(day.date + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }),
+    count: day.count,
+  }));
+  const maximum = Math.max(1, ...chartDays.map(d => d.count));
   const unavailable = loading || activityLoading || activityError;
   const metrics = [
     { label: "Projects", value: loading ? "…" : projects.length, caption: "Across workspace", icon: FolderGit2, href: "/projects", tone: "violet" },
@@ -83,7 +78,7 @@ export function WorkspaceOverview() {
     </div>}
     {error && <WorkspaceError message={error} retry={refresh} />}
     {activityError && <div role="alert" className="activity-warning">Activity could not be loaded.
-      <button onClick={refresh}><RefreshCw size={15} /> Retry</button></div>}
+      <button onClick={retryActivity}><RefreshCw size={15} /> Retry</button></div>}
     <div className="overview-metrics">
       {metrics.map(({ label, value, caption, icon: Icon, href, tone }) => <Link href={href} key={label} className="metric-link">
         <Card className="metric-card"><div className="metric-label">{label}<span className={"metric-icon " + tone}><Icon size={17} /></span></div>
@@ -96,7 +91,7 @@ export function WorkspaceOverview() {
         <div className="panel-empty"><FolderGit2 size={22} /><p>No projects yet. Add your first application to begin.</p><Link href="/projects/new">Create project →</Link></div> :
         <div className="table-scroll"><table className="overview-table"><thead><tr><th>Project</th><th>Environment</th><th>Tests</th><th>Latest run</th></tr></thead>
           <tbody>{projects.slice(0, 8).map((p, index) => {
-            const latest = runs.find(r => r.projectId === p.id);
+            const latest = p.lastRunStatus ? { status: p.lastRunStatus } : runs.find(r => r.projectId === p.id);
             return <tr key={p.id}><td><Link href={`/crawler?projectId=${p.id}`} className="project-cell">
               <span className={"project-tile tile-" + index % 3}>{p.name.split(/\s+/).slice(0,2).map(w => w[0]).join("").toUpperCase()}</span>
               <span><strong>{p.name}</strong><small>{p.baseUrl}</small></span></Link></td>
@@ -106,7 +101,7 @@ export function WorkspaceOverview() {
     </Card>
     <div className="overview-bottom">
       <Card className="overview-panel"><div className="panel-title"><div><CardTitle>Run activity</CardTitle><p>Completed runs · last 7 days</p></div></div>
-        <CardContent className="chart-content"><div className="chart-grid">{days.map(day => <div className="chart-column" key={day.key}>
+        <CardContent className="chart-content"><div className="chart-grid">{chartDays.map(day => <div className="chart-column" key={day.key}>
           <span className="chart-count">{day.count}</span><div className="chart-bar" style={{ height: Math.max(3, day.count / maximum * 96) + "px" }} /><small>{day.label}</small>
         </div>)}</div></CardContent>
       </Card>

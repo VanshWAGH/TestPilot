@@ -295,7 +295,7 @@ Rules:
 6. Implement all steps, preconditions, and assertions faithfully.
 7. Use async/await for all Playwright actions.
 8. Ensure 100% valid TypeScript syntax with no compilation errors.
-9. Pass CSS selectors to page.locator and call Playwright locator methods directly. Never wrap a page.getByRole or page.getByTestId expression in page.locator.
+9. Use locators from the supplied scenario and page model. Do not invent selectors or field values. Call the page object goto() to detect unexpected redirects. Pass CSS selectors to page.locator and call Playwright locator methods directly. Never wrap a page.getByRole or page.getByTestId expression in page.locator.
 10. Avoid transient redirect URLs and session-specific query parameters in assertions.`;
 
     const userPrompt = `Generate a Playwright test specification (.spec.ts) for the following approved test scenario.
@@ -448,7 +448,7 @@ ${assertionBlocks || "    // No assertions defined"}
         result = result.replace(root.getText(source), corrected);
       } else if (method === "getByTestId" && first && ts.isStringLiteralLike(first)) {
         const id = JSON.stringify(first.text);
-        const selector = ["data-testid", "data-test", "data-cy"].map(attr => "[" + attr + "=" + id + "]").join(", ");
+        const selector = ["data-testid", "data-test", "data-qa", "data-cy", "id"].map(attr => "[" + attr + "=" + id + "]").join(", ");
         result = result.replace(root.getText(source), "page.locator(" + JSON.stringify(selector) + ")");
       }
     }

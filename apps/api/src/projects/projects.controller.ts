@@ -114,6 +114,11 @@ export class ProjectsController {
     return this.projectsService.findAll(user, query as any);
   }
 
+  @Get("overview")
+  async overview(@CurrentUser() user: any) {
+    return this.projectsService.overview(user);
+  }
+
   // ─── GET /projects/:id ───────────────────────────────────────────────────────
 
   @Get(":id")

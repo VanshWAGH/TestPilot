@@ -4,6 +4,7 @@ import { LlmService } from "../llm/llm.service";
 import { PageModelService } from "./page-model.service";
 import type { PageModel } from "@testpilot/shared";
 import { Prisma } from "@testpilot/db";
+import { isVerificationUrl } from "../crawler/crawl-navigation";
 
 export interface GeneratedScenarioStep {
   stepNumber: number;
@@ -63,6 +64,10 @@ export class ScenarioGeneratorService {
 
     // 1. Assemble Page Model
     const pageModel = await this.pageModelService.assemblePageModel(projectId, pageId);
+
+    if (isVerificationUrl(pageModel.page.url)) {
+      throw new Error("This page is a verification screen. Re-crawl an accessible target before generating scenarios.");
+    }
 
     // 2. Build prompts
     const { systemPrompt, userPrompt } = this.buildPrompts(
@@ -264,10 +269,10 @@ export class ScenarioGeneratorService {
       where.id = { in: pageIds };
     }
 
-    const pages = await this.prisma.page.findMany({
+    const pages = (await this.prisma.page.findMany({
       where,
       select: { id: true, url: true },
-    });
+    })).filter(page => !isVerificationUrl(page.url));
 
     this.logger.log(
       `Generating scenarios for ${pages.length} pages in project=${projectId}`,

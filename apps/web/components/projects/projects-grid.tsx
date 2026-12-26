@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   Search,
@@ -41,24 +41,40 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
 interface ProjectsGridProps {
   projects: ProjectCardData[];
   onChange?: () => void;
+  query: string;
+  onQueryChange: (query: string) => void;
 }
 
-export function ProjectsGrid({ projects, onChange }: ProjectsGridProps) {
-  const [query, setQuery] = useState("");
+export function ProjectsGrid({ projects, onChange, query, onQueryChange }: ProjectsGridProps) {
   const [filter, setFilter] = useState<FilterTab>("all");
   const [sort, setSort] = useState<SortKey>("name");
+  const [page, setPage] = useState(1);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey &&
+          !target?.closest("input, textarea, select, [contenteditable=true], [role=dialog]")) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const filtered = useMemo(() => {
     let list = [...projects];
 
     // Text search
     if (query.trim()) {
-      const q = query.toLowerCase();
+      const q = query.trim().toLowerCase();
       list = list.filter(
         (p) =>
           p.name.toLowerCase().includes(q) ||
           p.baseUrl.toLowerCase().includes(q) ||
           p.defaultEnvironment.toLowerCase().includes(q) ||
+          p.environmentNames?.some(name => name.toLowerCase().includes(q)) ||
           p.autoHealMode.toLowerCase().includes(q)
       );
     }
@@ -84,6 +100,10 @@ export function ProjectsGrid({ projects, onChange }: ProjectsGridProps) {
     return list;
   }, [projects, query, filter, sort]);
 
+  const pageSize = 24;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const currentSort = SORT_OPTIONS.find((s) => s.key === sort)!;
 
   return (
@@ -94,11 +114,12 @@ export function ProjectsGrid({ projects, onChange }: ProjectsGridProps) {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
           <Input
+            ref={searchRef}
             id="projects-search"
             type="search"
             placeholder="Search projects, URLs, environments…"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { onQueryChange(e.target.value); setPage(1); }}
             className="pl-9 bg-secondary/30 border-border/60 focus:border-primary/40 text-sm"
           />
         </div>
@@ -120,7 +141,7 @@ export function ProjectsGrid({ projects, onChange }: ProjectsGridProps) {
               <DropdownMenuItem
                 key={opt.key}
                 id={`sort-${opt.key}`}
-                onClick={() => setSort(opt.key)}
+                onClick={() => { setSort(opt.key); setPage(1); }}
                 className={cn(sort === opt.key && "text-primary font-medium")}
               >
                 {opt.label}
@@ -146,7 +167,7 @@ export function ProjectsGrid({ projects, onChange }: ProjectsGridProps) {
             <button
               key={tab.key}
               id={`filter-tab-${tab.key}`}
-              onClick={() => setFilter(tab.key)}
+              onClick={() => { setFilter(tab.key); setPage(1); }}
               className={cn(
                 "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all",
                 filter === tab.key
@@ -182,7 +203,7 @@ export function ProjectsGrid({ projects, onChange }: ProjectsGridProps) {
 
       {/* Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-        {filtered.map((project) => (
+        {visible.map((project) => (
           <ProjectCard key={project.id} project={project} onChange={onChange} />
         ))}
 
@@ -203,6 +224,12 @@ export function ProjectsGrid({ projects, onChange }: ProjectsGridProps) {
           </p>
         </Link>
       </div>
+
+      {pageCount > 1 && <nav aria-label="Project pages" className="flex items-center justify-end gap-3">
+        <span className="text-sm text-muted-foreground">Page {currentPage} of {pageCount}</span>
+        <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
+        <Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
+      </nav>}
 
       {/* Empty state (no results, no add-card confusion) */}
       {filtered.length === 0 && !query && (

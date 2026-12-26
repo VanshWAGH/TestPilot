@@ -8,6 +8,7 @@ import { RobotsParser } from "./utils/robots-parser";
 import { SitemapParser } from "./utils/sitemap-parser";
 import { DomExtractor, ExtractedPageData } from "./utils/dom-extractor";
 import { crawlFailureMessage } from "./crawl-failure";
+import { isAllowedCrawlUrl, crawlRedirectMessage } from "./crawl-navigation";
 import { localScreenshotKey, screenshotDisplayUrl } from "./screenshot-location";
 import { chromium, Browser, BrowserContext, Page as PlaywrightPage } from "playwright";
 import { InjectQueue } from "@nestjs/bullmq";
@@ -522,6 +523,7 @@ export class CrawlerService {
       const urlToPageId = new Map<string, string>();
       let pagesCrawled = 0;
       let pagesSkipped = 0;
+      let navigationFailure: string | null = null;
 
       // 3. Handle Authentication if credentials exist
       let initialSeedUrl = entryUrl;
@@ -532,6 +534,9 @@ export class CrawlerService {
         this.logger.log(`Authenticating with credentials at ${authUrl}...`);
         try {
           await page.goto(authUrl, { waitUntil: "domcontentloaded", timeout: 20000 });
+          if (!isAllowedCrawlUrl(page.url(), new URL(authUrl).host)) {
+            throw new Error(crawlRedirectMessage(page.url()));
+          }
           await page.waitForTimeout(600);
 
           // Extract and record the Login page before submitting credentials
@@ -669,7 +674,9 @@ export class CrawlerService {
               await page.waitForTimeout(1500);
               const postLoginUrl = page.url();
               this.logger.log(`Authenticated session established! Landed on: ${postLoginUrl}`);
-              initialSeedUrl = postLoginUrl;
+              if (isAllowedCrawlUrl(postLoginUrl, targetHost, options.allowedDomains)) {
+                initialSeedUrl = postLoginUrl;
+              }
             }
           }
         } catch (authErr) {
@@ -698,11 +705,7 @@ export class CrawlerService {
         const parsedUrl = new URL(item.url);
 
         // Security / Scope check: must match target host or allowed domains
-        const isAllowedDomain =
-          parsedUrl.host.toLowerCase() === targetHost.toLowerCase() ||
-          (options.allowedDomains || []).some((d) =>
-            parsedUrl.host.toLowerCase().endsWith(d.toLowerCase()),
-          );
+        const isAllowedDomain = isAllowedCrawlUrl(item.url, targetHost, options.allowedDomains);
 
         if (!isAllowedDomain) {
           continue;
@@ -726,6 +729,9 @@ export class CrawlerService {
 
           try {
             await page.goto(item.url, { waitUntil: "domcontentloaded", timeout: 20000 });
+            if (!isAllowedCrawlUrl(page.url(), targetHost, options.allowedDomains)) {
+              throw new Error(crawlRedirectMessage(page.url()));
+            }
             await page.waitForTimeout(300);
 
             // Get just the content to compute a quick hash
@@ -827,18 +833,37 @@ export class CrawlerService {
         // Navigate page
         consoleLogsBuffer.length = 0; // Clear logs for current page
         try {
-          await page.goto(item.url, {
+          const response = await page.goto(item.url, {
             waitUntil: "domcontentloaded",
             timeout: 25000,
           });
+          if (response && response.status() >= 400) {
+            throw new Error("The target returned HTTP " + response.status() + ". Check its availability and access permissions.");
+          }
           // Wait briefly for hydration
           await page.waitForTimeout(600);
         } catch (navErr) {
           this.logger.warn(`Failed to navigate to ${item.url}: ${(navErr as Error).message}`);
+          navigationFailure = navErr instanceof Error && navErr.message.startsWith("The target returned HTTP ")
+            ? navErr.message : "The target could not be reached. Check its URL and network access.";
+          if (normalized === this.normalizeUrl(entryUrl)) throw new Error(navigationFailure);
+          pagesSkipped++;
           continue;
         }
 
         const currentActiveUrl = page.url();
+        if (!isAllowedCrawlUrl(currentActiveUrl, targetHost, options.allowedDomains)) {
+          const message = crawlRedirectMessage(currentActiveUrl);
+          this.logger.warn(message);
+          if (normalized === this.normalizeUrl(entryUrl)) throw new Error(message);
+          pagesSkipped++;
+          this.emitProgress({
+            jobId: crawlJobId, projectId, status: "in_progress",
+            pagesDiscovered: visitedUrls.size + queue.length, pagesCrawled, pagesSkipped,
+            currentUrl: item.url, currentStage: "navigating", extractionStatus: "skipped", message,
+          }, maxPages, onProgress);
+          continue;
+        }
 
         // Capture screenshot
         let screenshotUrl: string | null = null;
@@ -1000,6 +1025,10 @@ export class CrawlerService {
             pagesFound: visitedUrls.size + queue.length,
           },
         });
+      }
+
+      if (pagesCrawled === 0 && pagesSkipped === 0) {
+        throw new Error(navigationFailure || "No accessible pages were found. Check the target URL and crawl settings.");
       }
 
       // Compile final Route Graph

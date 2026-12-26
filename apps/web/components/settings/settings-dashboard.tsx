@@ -1,4 +1,5 @@
 "use client";
+import { rememberWorkspaceProject } from "@/components/workspace/project-selection";
 
 import { useEffect, useState } from "react";
 import {
@@ -87,7 +88,7 @@ export function SettingsDashboard({ initialProjects }: SettingsDashboardProps) {
         {initialProjects.length > 0 && (
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <span className="text-xs text-muted-foreground font-medium shrink-0">Active Project:</span>
-            <Select value={selectedProjectId} onValueChange={(val) => setSelectedProjectId(val || "")}>
+            <Select value={selectedProjectId} onValueChange={(val) => setSelectedProjectId(rememberWorkspaceProject(val || ""))}>
               <SelectTrigger className="w-full sm:w-[220px] text-xs">
                 <SelectValue>{initialProjects.find(p => p.id === selectedProjectId)?.name ?? "Select project"}</SelectValue>
               </SelectTrigger>

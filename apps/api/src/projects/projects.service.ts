@@ -13,6 +13,20 @@ import {
 } from "@testpilot/shared";
 import { Prisma } from "@testpilot/db";
 
+const projectListSelect = {
+  id: true, workspaceId: true, name: true, baseUrl: true,
+  maxPages: true, crawlDepth: true, testTypes: true,
+  githubTestRepo: true, githubDefectRepo: true, defectSystem: true,
+  ciProvider: true, autoHealMode: true, createdAt: true, updatedAt: true,
+  environments: { select: {
+    id: true, projectId: true, name: true, baseUrl: true, isDefault: true, createdAt: true,
+    credentials: { select: { id: true } },
+  } },
+  crawlJobs: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+  testRuns: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true, status: true, passed: true, failed: true } },
+  _count: { select: { pages: true, scenarios: true } },
+} as const satisfies Prisma.ProjectSelect;
+
 export interface AuthenticatedUser {
   id: string;
   clerkId: string;
@@ -144,6 +158,28 @@ export class ProjectsService {
     return this.formatProject(project);
   }
 
+  async overview(user: AuthenticatedUser) {
+    const workspaceId = this.getWorkspaceId(user);
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const dayMs = 86_400_000;
+    const starts = Array.from({ length: 7 }, (_, i) => new Date(today - (6 - i) * dayMs));
+    const [runs, defects, counts] = await Promise.all([
+      this.prisma.testRun.findMany({
+        where: { project: { workspaceId } }, orderBy: { createdAt: "desc" }, take: 50,
+        select: { id: true, projectId: true, status: true, createdAt: true },
+      }),
+      this.prisma.defect.count({ where: { project: { workspaceId }, status: { notIn: ["closed", "qa_passed"] } } }),
+      Promise.all(starts.map(start => this.prisma.testRun.count({
+        where: { project: { workspaceId }, status: { in: ["passed", "failed"] },
+          createdAt: { gte: start, lt: new Date(start.getTime() + dayMs) } },
+      }))),
+    ]);
+    return { runs, openDefects: defects, days: starts.map((start, i) => ({
+      date: start.toISOString().slice(0, 10), count: counts[i],
+    })) };
+  }
+
   async findAll(user: AuthenticatedUser, query: PaginationQuery) {
     const workspaceId = this.getWorkspaceId(user);
     const { page = 1, limit = 20, search, sortBy = "createdAt", sortOrder = "desc" } = query;
@@ -156,6 +192,8 @@ export class ProjectsService {
             OR: [
               { name: { contains: search, mode: "insensitive" } },
               { baseUrl: { contains: search, mode: "insensitive" } },
+              { environments: { some: { name: { contains: search, mode: "insensitive" } } } },
+              { autoHealMode: { contains: search, mode: "insensitive" } },
             ],
           }
         : {}),
@@ -171,19 +209,7 @@ export class ProjectsService {
         orderBy,
         skip,
         take: limit,
-        include: {
-          environments: {
-            include: { credentials: true },
-          },
-          crawlJobs: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
-          testRuns: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true, status: true, passed: true, failed: true } },
-          _count: {
-            select: {
-              pages: true,
-              scenarios: true,
-            },
-          },
-        },
+        select: projectListSelect,
       }),
       this.prisma.project.count({ where }),
     ]);
@@ -294,8 +320,7 @@ export class ProjectsService {
         baseUrl: e.baseUrl,
         isDefault: e.isDefault,
         hasCredentials: Boolean(
-          e.credentials &&
-            (e.credentials.usernameEncrypted || e.credentials.passwordEncrypted),
+          e.credentials,
         ),
         createdAt: e.createdAt.toISOString(),
       })),
@@ -307,14 +332,7 @@ export class ProjectsService {
   }
 
   private formatProjectListItem(
-    project: Prisma.ProjectGetPayload<{
-      include: {
-        environments: true;
-        _count: { select: { pages: true; scenarios: true } };
-        crawlJobs: { select: { createdAt: true } };
-        testRuns: { select: { createdAt: true; status: true; passed: true; failed: true } };
-      };
-    }>,
+    project: Prisma.ProjectGetPayload<{ select: typeof projectListSelect }>,
   ) {
     const base = this.formatProject(project);
     return {
@@ -323,6 +341,7 @@ export class ProjectsService {
       testCount: project._count.scenarios,
       lastCrawlAt: project.crawlJobs[0]?.createdAt.toISOString() ?? null,
       lastRunAt: project.testRuns[0]?.createdAt.toISOString() ?? null,
+      lastRunStatus: project.testRuns[0]?.status ?? null,
       healthScore: project.testRuns[0] && (project.testRuns[0].passed + project.testRuns[0].failed > 0) ? Math.round(100 * project.testRuns[0].passed / (project.testRuns[0].passed + project.testRuns[0].failed)) : 0,
     };
   }
