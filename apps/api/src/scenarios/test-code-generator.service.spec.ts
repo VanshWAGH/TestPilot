@@ -18,6 +18,7 @@ describe("TestCodeGeneratorService", () => {
         findFirst: vi.fn(),
         findMany: vi.fn(),
       },
+      testRun: { findMany: vi.fn().mockResolvedValue([]) },
       testFile: {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockImplementation(({ data }) =>
@@ -169,7 +170,7 @@ test.describe('Add Backpack to Shopping Cart', () => {
     expect(code).toContain('await page.getByRole("link", { name: "Home" }).click()');
     expect(code).toContain('await page.locator("button").click()');
     expect(code).toContain('await page.locator("#submit").click()');
-    expect(code).toContain("url.pathname === new URL");
+    expect(code).toContain("url.origin === expectedUrl.origin && url.pathname === expectedUrl.pathname");
     expect(service.verifyTypeScript(code).isValid).toBe(true);
   });
 

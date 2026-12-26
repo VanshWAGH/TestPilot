@@ -19,6 +19,20 @@ describe("setup bundle", () => {
     expect(workflow).toContain("name: playwright-report-${{ inputs.run_id }}");
     expect(workflow).toContain("path: playwright-report/results.json");
     expect(result.files.find(f => f.path === "scripts/validate-setup.cjs")?.content).toContain("--run-browser");
+    expect(workflow).toContain("node scripts/preflight.cjs");
+    expect(workflow).toContain("testpilot-preflight-${{ inputs.run_id }}");
+    expect(workflow).toContain("--trace retain-on-failure");
+    expect(result.files.find(f => f.path === "scripts/preflight.cjs")?.content).toContain("TARGET_VERIFICATION");
+  });
+  it("exports the exact suite version and browser checks", () => {
+    const result = buildSetupBundle({
+      suiteVersion: "abc123", baseUrl: "https://example.com",
+      testFiles: [{ testFilePath: "tests/a.spec.ts", testContent: "test('a', () => {});",
+        browserCheck: { route: "/form", expectedOrigin: "https://example.com", locators: [{ method: "getByLabel", value: "Email" }] } }]
+    }, { config: undefined } as any);
+    const manifest = JSON.parse(result.files.find(f => f.path === "testpilot-manifest.json")!.content);
+    expect(manifest).toMatchObject({ suiteVersion: "abc123", baseUrl: "https://example.com",
+      pages: [{ file: "tests/a.spec.ts", route: "/form", expectedOrigin: "https://example.com", locators: [{ method: "getByLabel", value: "Email" }] }] });
   });
   it("flags missing specs and duplicate or invalid paths", () => {
     const result = buildSetupBundle({ testFiles: [

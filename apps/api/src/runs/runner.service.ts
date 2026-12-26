@@ -16,6 +16,7 @@ import { TriggerRunDto } from "./dto/trigger-run.dto";
 import { ListRunsDto } from "./dto/list-runs.dto";
 import { Octokit } from "@octokit/rest";
 import AdmZip from "adm-zip";
+import type { Prisma } from "@testpilot/db";
 
 // ─── Workflow Dispatch Response ───────────────────────────────────────────────
 
@@ -323,6 +324,7 @@ export class RunnerService {
             completedAt: new Date(run.updated_at),
             durationMs: durationMs ?? undefined,
             reportUrl: run.html_url,
+            githubHeadSha: run.head_sha,
           },
         });
 
@@ -427,6 +429,21 @@ export class RunnerService {
       return;
     }
 
+    const preflightArtifact = data.artifacts.find(a => a.name === `testpilot-preflight-${testRunId}`);
+    if (preflightArtifact) {
+      try {
+        const buffer = await this.artifactImportService.downloadArtifactBuffer(owner, repo, preflightArtifact.id, octokit);
+        const entry = new AdmZip(buffer).getEntries().find(e => e.entryName.endsWith("testpilot-preflight.json"));
+        if (entry && entry.header.size < 1000000) {
+          const report = JSON.parse(entry.getData().toString("utf8"));
+          if (["passed", "failed"].includes(report.status) && typeof report.code === "string" && typeof report.message === "string") {
+            await this.prisma.testRun.update({ where: { id: testRunId }, data: { preflightResult: report } });
+          }
+        }
+      } catch (err: any) {
+        this.logger.warn(`Failed to import preflight for TestRun ${testRunId}: ${err.message}`);
+      }
+    }
     const reportArtifact = data.artifacts.find((a) =>
       a.name.startsWith("playwright-report"),
     );
@@ -612,7 +629,7 @@ export class RunnerService {
 
   // ─── Task 3.2f — List runs for a project ─────────────────────────────────
 
-  async listRuns(projectId: string, dto: ListRunsDto) {
+  async listRuns(projectId: string, dto: ListRunsDto): Promise<{ runs: Array<Prisma.TestRunGetPayload<{ include: { environment: { select: { id: true; name: true } }; _count: { select: { results: true } } } }>>; total: number; limit: number; offset: number }> {
     const where: any = { projectId };
     if (dto.status) where.status = dto.status;
     if (dto.environmentId) where.environmentId = dto.environmentId;

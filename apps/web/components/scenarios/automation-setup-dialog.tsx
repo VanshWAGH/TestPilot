@@ -119,6 +119,7 @@ export function AutomationSetupDialog({ projectId, projectName, open, onOpenChan
             {step === 0 && <>
               <h3 className="font-semibold">Check your suite</h3>
               <p className="text-sm text-muted-foreground">{bundle.testFiles?.length || 0} generated test files. Review the target and default browser.</p>
+              {bundle.suiteVersion && <p className="text-xs text-muted-foreground">Suite version <span className="font-mono">{bundle.suiteVersion.slice(0, 12)}</span></p>}
               <label className="block space-y-1 text-sm"><span>Target URL</span><input type="url" value={targetUrl} onChange={e => { setTargetUrl(e.target.value); setValidation(null); setReviewed(false); }} className="block w-full rounded-md border bg-background px-3 py-2" /></label>
               <label className="block space-y-1 text-sm"><span>Default workflow browser</span><select value={browser} onChange={e => { setBrowser(e.target.value as NonNullable<SetupOptions["browser"]>); setValidation(null); setReviewed(false); }} className="block w-full rounded-md border bg-background px-3 py-2"><option value="chromium">Chromium</option><option value="firefox">Firefox</option><option value="webkit">WebKit</option><option value="all">All browsers</option></select></label>
               {!validTarget && <p className="text-sm text-amber-600">Enter a valid HTTP or HTTPS target URL.</p>}
@@ -149,7 +150,7 @@ export function AutomationSetupDialog({ projectId, projectName, open, onOpenChan
             </>}
             {step === 2 && <>
               <h3 className="font-semibold">Validate generated tests</h3>
-              <p className="text-sm text-muted-foreground">This checks the exact proposed files for syntax, JSON and estimated test discovery. Install dependencies and run the exported checks locally to verify execution.</p>
+              <p className="text-sm text-muted-foreground">These checks validate the proposed files statically. After export, GitHub Actions checks the target and literal locators in a browser before running tests. Later page states are verified by the tests.</p>
               <Button onClick={validate} disabled={validating}>{validating ? "Checking…" : "Run virtual checks"}</Button>
               {validation && <div role="status" className="space-y-2 rounded-md border p-3 text-sm">
                 <p className="flex items-center gap-2 font-medium">{ready ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <AlertCircle className="h-4 w-4 text-amber-500" />}{validation.summary}</p>

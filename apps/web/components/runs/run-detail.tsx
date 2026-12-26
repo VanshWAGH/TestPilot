@@ -83,6 +83,8 @@ export function RunDetailView({ runId }: RunDetailProps) {
   const [run, setRun] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [versionCheck, setVersionCheck] = useState("");
+  const [checkingVersion, setCheckingVersion] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isPolling, setIsPolling] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -227,6 +229,19 @@ export function RunDetailView({ runId }: RunDetailProps) {
     );
   }
 
+  const checkSuiteVersion = async () => {
+    setCheckingVersion(true);
+    try {
+      const response = await fetch("/api/scenarios/projects/" + projectId + "/suite-bundle", { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not load the current suite.");
+      const bundle = await response.json();
+      if (!bundle.suiteVersion || !run.preflightResult?.suiteVersion) throw new Error("Suite version is unavailable.");
+      setVersionCheck(bundle.suiteVersion === run.preflightResult.suiteVersion
+        ? "This run used the current generated suite."
+        : "This run used a different suite. Export the latest code and merge its pull request before retrying.");
+    } catch (err) { setVersionCheck(err instanceof Error ? err.message : "Version check failed."); }
+    finally { setCheckingVersion(false); }
+  };
   const actionsUrl = githubActionsUrl(run.project?.githubTestRepo, run.githubWorkflowRunId);
   const statusCfg = STATUS_CONFIG[run.status] ?? STATUS_CONFIG.queued;
   const StatusIcon = statusCfg.icon;
@@ -238,6 +253,34 @@ export function RunDetailView({ runId }: RunDetailProps) {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
+      {(run.preflightResult || run.githubHeadSha) && (
+        <div role="status" className="rounded-lg border bg-card p-4 text-sm space-y-2">
+          <h2 className="font-semibold">CI preflight and version</h2>
+          {run.githubHeadSha && <p className="text-muted-foreground">GitHub commit <span className="font-mono">{String(run.githubHeadSha).slice(0, 12)}</span></p>}
+          {run.preflightResult && <>
+            {run.preflightResult.status === "failed" && <p className="font-medium text-rose-600">Tests did not start because the preflight failed.</p>}
+            <p className={run.preflightResult.status === "failed" ? "text-rose-600" : "text-emerald-600"}>
+              {run.preflightResult.code}: {run.preflightResult.message}
+            </p>
+            <p className="text-muted-foreground">Suite version <span className="font-mono">{String(run.preflightResult.suiteVersion || "unknown").slice(0, 12)}</span></p>
+            <Button size="sm" variant="outline" disabled={checkingVersion} onClick={() => void checkSuiteVersion()}>{checkingVersion ? "Checking…" : "Compare with current suite"}</Button>
+            {versionCheck && <p role="status">{versionCheck}</p>}
+            {Array.isArray(run.preflightResult.checks) && run.preflightResult.checks.some((c: any) => c.warnings?.length) && (
+              <details><summary className="cursor-pointer">Checks deferred to test execution</summary>
+                <ul className="mt-2 space-y-1 break-words">{run.preflightResult.checks.filter((c: any) => c.warnings?.length).map((c: any, i: number) =>
+                  <li key={i}>{c.route} ({c.browser}): {c.warnings.join("; ")}</li>)}</ul>
+              </details>
+            )}
+            {Array.isArray(run.preflightResult.checks) && run.preflightResult.checks.some((c: any) => c.issues?.length) && (
+              <details><summary className="cursor-pointer">Affected pages and locators</summary>
+                <ul className="mt-2 space-y-1 break-words">{run.preflightResult.checks.filter((c: any) => c.issues?.length).map((c: any, i: number) =>
+                  <li key={i}>{c.route} ({c.browser}): {c.issues.join("; ")}</li>)}</ul>
+              </details>
+            )}
+          </>}
+          {actionsUrl && <a className="underline" href={actionsUrl} target="_blank" rel="noreferrer">Open GitHub Actions for reports and traces</a>}
+        </div>
+      )}
       {run.status === "cancelled" && !run.githubWorkflowRunId && (
         <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
           <p className="font-semibold">No GitHub workflow run was linked</p>

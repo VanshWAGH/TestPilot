@@ -16,6 +16,8 @@ import { TemplateLibraryService } from "./templates/template-library.service";
 import { DryRunValidationService } from "./dry-run-validation.service";
 import { Prisma } from "@testpilot/db";
 import { validateSetupFiles } from "./setup-validation";
+import { createHash } from "node:crypto";
+import { extractBrowserChecks } from "./browser-check-manifest";
 
 @Injectable()
 export class ScenariosService {
@@ -371,6 +373,10 @@ export class ScenariosService {
     return {
       projectId,
       projectName: project.name,
+      suiteVersion: createHash("sha256").update(JSON.stringify({
+        specs: testFiles.map(f => [f.filePath, f.content, f.pageObjectContent]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+        config: config.content, fixtures: fixtures.fixtureContent, auth: fixtures.authSetupContent,
+      })).digest("hex"),
       baseUrl: config.baseUrl,
       testFiles: testFiles.map((tf) => ({
         id: tf.id,
@@ -383,6 +389,7 @@ export class ScenariosService {
         compilationStatus: "valid" as const,
         compilationErrors: [],
         fileContentHash: tf.fileContentHash,
+        browserCheck: { route: tf.scenario.page?.route || "/", expectedOrigin: tf.scenario.page?.url ? new URL(tf.scenario.page.url).origin : undefined, locators: extractBrowserChecks(tf.content || "") },
         createdAt: tf.createdAt.toISOString(),
       })),
       pageObjects,

@@ -282,6 +282,8 @@ model TestRun {
   approvedBy           String?       @map("approved_by")
   approvedAt           DateTime?     @map("approved_at")
   githubWorkflowRunId  String?       @map("github_workflow_run_id")
+  githubHeadSha        String?       @map("github_head_sha")
+  preflightResult      Json?         @map("preflight_result")
   total                Int           @default(0)
   passed               Int           @default(0)
   failed               Int           @default(0)

@@ -1,7 +1,10 @@
+import { preflightScript } from "./preflight-template";
+
 export interface SetupFile { path: string; content: string }
 export interface SuiteBundle {
   baseUrl?: string;
-  testFiles?: Array<{ testFilePath: string; testContent: string }>;
+  suiteVersion?: string;
+  testFiles?: Array<{ testFilePath: string; testContent: string; browserCheck?: { route: string; expectedOrigin?: string; locators: Array<{ method: string; value: string; options?: Record<string, string | boolean> }> } }>;
   pageObjects?: Array<{ filePath?: string; className: string; content: string }>;
   fixtures?: { fixtureFilePath?: string; fixtureContent?: string; authSetupFilePath?: string; authSetupContent?: string };
   config?: { filePath?: string; content?: string };
@@ -86,6 +89,11 @@ for (const [name, command] of checks) {
 }
 console.log("\\nRequested checks passed.");
 `);
+  add("testpilot-manifest.json", JSON.stringify({
+    suiteVersion: bundle.suiteVersion || "legacy", baseUrl: options.baseUrl || bundle.baseUrl,
+    pages: (bundle.testFiles || []).map(f => ({ file: f.testFilePath, route: f.browserCheck?.route || "/", expectedOrigin: f.browserCheck?.expectedOrigin, locators: f.browserCheck?.locators || [] }))
+  }, null, 2) + "\n");
+  add("scripts/preflight.cjs", preflightScript);
   add(".gitignore", "node_modules/\nplaywright-report/\ntest-results/\n.env\n");
   add(".github/workflows/regression.yml", `name: TestPilot Playwright Regression
 run-name: TestPilot \${{ inputs.run_id }}
@@ -125,8 +133,21 @@ jobs:
             all) npx playwright install --with-deps ;;
             *) exit 1 ;;
           esac
+      - name: Validate target and locators in CI
+        env:
+          BROWSER: \${{ inputs.browser }}
+          BASE_URL: \${{ vars.TESTPILOT_BASE_URL }}
+        run: node scripts/preflight.cjs
+      - name: Upload preflight report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testpilot-preflight-\${{ inputs.run_id }}
+          path: test-results/testpilot-preflight.json
+          if-no-files-found: warn
       - name: Run tests
         env:
+          BASE_URL: \${{ vars.TESTPILOT_BASE_URL }}
           BROWSER: \${{ inputs.browser }}
           TEST_TAGS: \${{ inputs.test_tags }}
           TESTPILOT_RUN_ID: \${{ inputs.run_id }}
@@ -135,7 +156,7 @@ jobs:
           args=()
           if [ "$BROWSER" != "all" ]; then args+=("--project=$BROWSER"); fi
           if [ -n "$TEST_TAGS" ]; then args+=("--grep" "$TEST_TAGS"); fi
-          npx playwright test "\${args[@]}"
+          npx playwright test --trace retain-on-failure "\${args[@]}"
       - name: Upload JSON results
         if: always()
         uses: actions/upload-artifact@v4
@@ -171,7 +192,7 @@ jobs:
 7. To execute browser tests, install the selected browsers and run npm run validate:setup -- --run-browser.
 8. The regression workflow can be run from the repository's Actions page.
 
-The generated configuration limits test discovery to the reviewed specs in this bundle. Older repository specs remain on disk. The generated configuration uses BASE_URL to override the target URL. Check project-specific fixtures and environment values before running. The workflow expects the browser project names in playwright.config.ts to match the selected browser.
+The generated configuration limits test discovery to the reviewed specs in this bundle. Older repository specs remain on disk. The generated configuration uses BASE_URL to override the target URL. Check project-specific fixtures and environment values before running. The workflow expects the browser project names in playwright.config.ts to match the selected browser. Set the repository Actions variable TESTPILOT_BASE_URL to use an accessible staging URL. CI preflight checks literal locators on each initial page and uploads its report. Dynamic locators and later page states still require test execution. Failed test traces are included in the GitHub Actions report artifact.
 `);
   return { files, issues };
 }
