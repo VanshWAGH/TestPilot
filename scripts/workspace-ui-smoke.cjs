@@ -72,6 +72,14 @@ mkdirSync(out,{recursive:true});
   await page.getByRole("button",{name:"Create project"}).click();
   await page.getByText("Sample Store is ready to explore").waitFor();
   results.push({flow:"project creation with simulated API",passed:true});
+  await page.goto("http://127.0.0.1:4175/projects",{waitUntil:"networkidle"});
+  await page.keyboard.press("/");
+  assert(await page.locator("#projects-search").evaluate(el=>el===document.activeElement));
+  const searchResponse=page.waitForResponse(r=>new URL(r.url()).searchParams.get("search")==="Storefront");
+  await page.locator("#projects-search").fill("Storefront");
+  assert((await searchResponse).ok());
+  await page.getByText("Storefront QA").first().waitFor();
+  results.push({flow:"project keyboard search and server filtering",passed:true});
  } finally {await browser.close();}
  writeFileSync(resolve(out,"workspace-results.json"),JSON.stringify(results,null,2));
  console.log(JSON.stringify(results,null,2));

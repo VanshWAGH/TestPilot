@@ -144,7 +144,8 @@ export class DomExtractor {
           el.getAttribute("data-test") ||
           el.getAttribute("data-qa");
         if (testId) {
-          return '[data-test="' + CSS.escape(testId) + '"]';
+          const attribute = ["data-testid", "data-test", "data-qa"].find(name => el.hasAttribute(name));
+          if (attribute) return '[' + attribute + '="' + CSS.escape(testId) + '"]';
         }
 
         const path = [];
@@ -178,18 +179,25 @@ export class DomExtractor {
           el.getAttribute("data-testid") ||
           el.getAttribute("data-test") ||
           el.getAttribute("data-qa") ||
-          el.getAttribute("id") ||
           undefined;
 
         const accessibleName =
           el.getAttribute("aria-label") ||
+          (el.labels && el.labels[0] ? el.labels[0].textContent?.trim() : undefined) ||
           el.getAttribute("title") ||
           el.getAttribute("alt") ||
           el.getAttribute("placeholder") ||
           (el.innerText ? el.innerText.trim() : undefined) ||
           undefined;
 
-        const role = el.getAttribute("role") || el.tagName.toLowerCase();
+        const tag = el.tagName.toLowerCase();
+        const implicitRole = {
+          a: "link", button: "button", textarea: "textbox", select: "combobox",
+        };
+        const inputType = (el.getAttribute("type") || "text").toLowerCase();
+        const inputRole = inputType === "checkbox" ? "checkbox" : inputType === "radio" ? "radio" :
+          inputType === "submit" || inputType === "button" ? "button" : "textbox";
+        const role = el.getAttribute("role") || (tag === "input" ? inputRole : implicitRole[tag] || "");
 
         const attrs = {};
         for (let i = 0; i < el.attributes.length; i++) {

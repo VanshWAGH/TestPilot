@@ -114,7 +114,8 @@ export class PageObjectGeneratorService {
       // Best locator expression
       let locatorExpr: string;
       if (el.testId) {
-        const selector = '[data-test="' + el.testId.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n\f]/g, " ") + '"]';
+        const id = JSON.stringify(el.testId);
+        const selector = ["data-testid", "data-test", "data-qa", "data-cy", "id"].map(attr => "[" + attr + "=" + id + "]").join(", ");
         locatorExpr = `page.locator(${JSON.stringify(selector)})`;
       } else if (el.elementRole && el.accessibleName) {
         const role = el.elementRole === "a" ? "link" : el.elementRole;
@@ -180,7 +181,18 @@ ${locatorInitializations || "    // No locators initialized"}
    * Navigates directly to this page's route and waits for network idle.
    */
   async goto() {
-    await this.page.goto(this.path);
+    const response = await this.page.goto(this.path);
+    // Report unexpected redirects before attempting page locators.
+    if (response) {
+      let request = response.request();
+      while (request.redirectedFrom()) request = request.redirectedFrom()!;
+      const expected = new URL(request.url());
+      const actual = new URL(this.page.url());
+      const upgrade = expected.hostname === actual.hostname && expected.protocol === 'http:' && actual.protocol === 'https:';
+      if ((expected.origin !== actual.origin && !upgrade) || actual.pathname.startsWith('/sorry/')) {
+        throw new Error('Target redirected from ' + expected.host + ' to ' + actual.host + '. Check target access and runner network restrictions.');
+      }
+    }
     await this.expectLoaded();
   }
 

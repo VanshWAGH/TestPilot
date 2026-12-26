@@ -22,6 +22,7 @@ function json(res, data, status=200) { res.writeHead(status, {"Content-Type":"ap
   resolve:{alias:[
    {find:"@testpilot/shared",replacement:web.resolve("@testpilot/shared")},
    {find:/^@\//,replacement:resolve(root,"apps/web")+"/"},
+   {find:"next/dynamic",replacement:resolve(__dirname,"next-dynamic.tsx")},
    {find:"next/link",replacement:resolve(__dirname,"next-link.tsx")},
    {find:"next/navigation",replacement:resolve(__dirname,"next-navigation.ts")},
    {find:"socket.io-client",replacement:resolve(__dirname,"socket.ts")},
@@ -50,6 +51,7 @@ function json(res, data, status=200) { res.writeHead(status, {"Content-Type":"ap
       return json(res,{pullRequestUrl:"https://github.com/alice/tests/pull/1",number:1,repository:input.repository,linked:true});
     } catch {return json(res,{message:"Invalid request"},400);} });return;
    }
+   if(path === "/api/projects/overview") return json(res,{runs,openDefects:0,days:Array.from({length:7},(_,i)=>({date:new Date(Date.now()-(6-i)*86400000).toISOString().slice(0,10),count:i===6?1:0}))});
    if(path === "/api/projects" && req.method === "GET") return json(res,{data:projects,meta:{hasNextPage:false}});
    if(path === "/api/projects" && req.method === "POST") {
     let body="";req.on("data",c=>body+=c);req.on("end",()=>{try {const item={...project,...JSON.parse(body),id:require("node:crypto").randomUUID(),pageCount:0,testCount:0};projects.push(item);json(res,item,201);}catch{json(res,{error:"Invalid input"},400);}});return;

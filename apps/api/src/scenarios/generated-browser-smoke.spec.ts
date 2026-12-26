@@ -8,6 +8,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { TestCodeGeneratorService } from "./test-code-generator.service";
 import { PageObjectGeneratorService } from "./page-object-generator.service";
+import { chromium } from "playwright";
+import { DomExtractor } from "../crawler/utils/dom-extractor";
 
 const execute = promisify(execFile);
 
@@ -26,16 +28,28 @@ describe.runIf(process.env.TESTPILOT_BROWSER_SMOKE === "1")("generated browser s
     // Keep the temporary suite under the API package so the installed Playwright is resolvable.
     const dir = await mkdtemp(join(process.cwd(), ".testpilot-browser-"));
     try {
+      const url = "http://127.0.0.1:" + address.port + "/";
+      const browser = await chromium.launch({ executablePath: process.env.TESTPILOT_CHROMIUM_PATH });
+      let extracted;
+      try {
+        const page = await browser.newPage();
+        await page.goto(url);
+        extracted = await DomExtractor.extract(page, url);
+      } finally { await browser.close(); }
+      const input = extracted.elements.find(e => e.role === "textbox");
+      const button = extracted.elements.find(e => e.role === "button");
+      if (!input || !button) throw new Error("Expected form controls were not extracted");
       const pageObject = new PageObjectGeneratorService().generatePageObject({
-        page: { id: "local", url: "http://127.0.0.1:" + address.port + "/", route: "/", title: "Form" },
-        elements: [], crawlContext: { projectName: "Local", baseUrl: "http://127.0.0.1:" + address.port },
+        page: { id: "local", url, route: "/", title: "Form" },
+        elements: extracted.elements.map((e, i) => ({ ...e, id: String(i), elementTag: e.tag, elementRole: e.role })),
+        crawlContext: { projectName: "Local", baseUrl: url },
       } as any);
       const generator = new TestCodeGeneratorService(null as any, null as any, null as any, null as any, null as any);
       const spec = generator.generateDeterministicSpec({
         title: "Submit form",
         steps: [
-          { action: "fill", locator: "page.getByLabel('Email')", value: "test@example.com" },
-          { action: "click", locator: "page.getByRole('button', { name: 'Submit' })" },
+          { action: "fill", locator: input.primaryLocator, value: "test@example.com" },
+          { action: "click", locator: button.primaryLocator },
         ],
         assertions: [{ type: "text", locator: "#result", expected: "Welcome test@example.com" }],
       }, pageObject);

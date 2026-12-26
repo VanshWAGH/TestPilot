@@ -1,6 +1,8 @@
 "use client";
+import { rememberWorkspaceProject } from "@/components/workspace/project-selection";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
+import dynamic from "next/dynamic";
 import {
   Layers,
   Sparkles,
@@ -26,11 +28,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScenarioTable } from "./scenario-table";
 import { ScenarioEditDialog, ScenarioItem } from "./scenario-edit-dialog";
-import { ScenarioGeneratorDialog } from "./scenario-generator-dialog";
-import { CodePreviewDialog } from "./code-preview-dialog";
-import { SuiteBundleDialog } from "./suite-bundle-dialog";
-import { AutomationSetupDialog } from "./automation-setup-dialog";
-import { CommitToGitHubDialog } from "./commit-to-github-dialog";
+const ScenarioGeneratorDialog = dynamic(() => import("./scenario-generator-dialog").then(m => m.ScenarioGeneratorDialog));
+const CodePreviewDialog = dynamic(() => import("./code-preview-dialog").then(m => m.CodePreviewDialog));
+const SuiteBundleDialog = dynamic(() => import("./suite-bundle-dialog").then(m => m.SuiteBundleDialog));
+const AutomationSetupDialog = dynamic(() => import("./automation-setup-dialog").then(m => m.AutomationSetupDialog));
+const CommitToGitHubDialog = dynamic(() => import("./commit-to-github-dialog").then(m => m.CommitToGitHubDialog));
 import { RepoStatusCard } from "./repo-status-card";
 import { cn } from "cn";
 
@@ -225,7 +227,7 @@ export function ScenariosDashboard({
               <FolderGit2 className="w-4 h-4 text-primary shrink-0" />
               <select
                 value={selectedProjectId}
-                onChange={(e) => setSelectedProjectId(e.target.value)}
+                onChange={(e) => setSelectedProjectId(rememberWorkspaceProject(e.target.value))}
                 className="bg-transparent text-xs font-semibold text-foreground focus:outline-none cursor-pointer"
               >
                 {projects.map((p) => (
@@ -526,7 +528,7 @@ export function ScenariosDashboard({
       />
 
       {/* ─── Code Preview Dialog (Task 2.10) ──────────────────────────────── */}
-      {selectedProjectId && (
+      {selectedProjectId && previewScenario && (
         <CodePreviewDialog
           scenario={previewScenario}
           projectId={selectedProjectId}
@@ -541,7 +543,7 @@ export function ScenariosDashboard({
       )}
 
       {/* ─── Suite Bundle Explorer Dialog (Task 2.10) ─────────────────────── */}
-      {activeProject && (
+      {activeProject && showSuiteBundle && (
         <SuiteBundleDialog
           projectId={activeProject.id}
           projectName={activeProject.name}
@@ -551,7 +553,7 @@ export function ScenariosDashboard({
       )}
 
       {/* ─── Commit to GitHub Dialog (Task 2.12) ───────────────────────────── */}
-      {activeProject && (
+      {activeProject && showCommitDialog && (
         <CommitToGitHubDialog
           projectId={activeProject.id}
           projectName={activeProject.name}
@@ -562,7 +564,7 @@ export function ScenariosDashboard({
       )}
 
       {/* ─── Generator Dialog ─────────────────────────────────────────────── */}
-      {activeProject && (
+      {activeProject && showGeneratorDialog && (
         <ScenarioGeneratorDialog
           key={activeProject.id}
           defaultTypes={activeProject.testTypes}

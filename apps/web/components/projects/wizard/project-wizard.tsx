@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { refreshWorkspaceProjects } from "@/components/workspace/project-cache";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
@@ -110,6 +111,7 @@ export function ProjectWizard() {
         }
         throw new Error(result.message || result.error || "Project creation failed");
       }
+      refreshWorkspaceProjects();
       setCreated(result);
       toast.success("Project created");
     } catch (err) { toast.error(err instanceof Error ? err.message : "Project creation failed"); }
