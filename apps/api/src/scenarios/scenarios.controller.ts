@@ -194,6 +194,26 @@ export class ScenariosController {
     return await this.scenariosService.batchApprove(projectId, dto, reviewer);
   }
 
+  @Post("projects/:projectId/scenarios/:scenarioId/repair/preview")
+  @HttpCode(HttpStatus.OK)
+  async previewRepair(
+    @Param("projectId", ParseUUIDPipe) projectId: string,
+    @Param("scenarioId", ParseUUIDPipe) scenarioId: string,
+    @Body() body: { model?: unknown; errors?: unknown },
+  ) {
+    return this.scenariosService.proposeRepair(projectId, scenarioId, body);
+  }
+
+  @Post("projects/:projectId/scenarios/:scenarioId/repair/apply")
+  @HttpCode(HttpStatus.OK)
+  async applyRepair(
+    @Param("projectId", ParseUUIDPipe) projectId: string,
+    @Param("scenarioId", ParseUUIDPipe) scenarioId: string,
+    @Body() body: { code?: unknown; originalHash?: unknown },
+  ) {
+    return this.scenariosService.applyRepair(projectId, scenarioId, body);
+  }
+
   // ─── POST /projects/:projectId/scenarios/:scenarioId/generate-code ──────────
 
   @Post("projects/:projectId/scenarios/:scenarioId/generate-code")

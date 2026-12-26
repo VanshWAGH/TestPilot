@@ -25,6 +25,18 @@ describe("setup validation", () => {
     expect(result.isValid).toBe(false);
     expect(result.diagnostics.map(d => d.code)).toEqual(expect.arrayContaining(["INVALID_JSON", "MISSING_IMPORT"]));
   });
+  it("flags stale Playwright locator expressions before publishing", () => {
+    const result = validateSetupFiles([
+      ...files.slice(0, 3),
+      { path: "tests/example.spec.ts", content: `import { test } from '@playwright/test'; test('works', async ({ page }) => {
+        await page.locator('page.getByTestId("input")').fill('value');
+        await page.getByRole('a', { name: 'Home' }).click();
+      });` }
+    ], validator);
+    expect(result.isValid).toBe(false);
+    expect(result.diagnostics.filter(d => d.code === "INVALID_PLAYWRIGHT_LOCATOR")).toHaveLength(2);
+  });
+
   it("rejects duplicate and traversal paths", () => {
     expect(() => validateSetupFiles([...files, files[0]], validator)).toThrow();
     expect(() => validateSetupFiles([{ path: "../outside.ts", content: "" }], validator)).toThrow();

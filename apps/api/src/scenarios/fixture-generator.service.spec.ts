@@ -89,6 +89,18 @@ describe("FixtureGeneratorService", () => {
     expect(res.compilationErrors).toHaveLength(0);
   });
 
+  it("includes only the page objects provided by the setup bundle", async () => {
+    mockPrisma.project.findUnique.mockResolvedValue({
+      id: "proj-1", name: "Example", pages: [{ id: "rejected" }], environments: [],
+    });
+    const result = await service.generateFixtures("proj-1", [
+      { className: "ApprovedPage", fileName: "approved.page.ts", filePath: "pages/approved.page.ts" },
+    ]);
+    expect(result.pageObjectsIncluded).toEqual(["ApprovedPage"]);
+    expect(result.fixtureContent).toContain("../pages/approved.page");
+    expect(mockPageModelService.assemblePageModel).not.toHaveBeenCalled();
+  });
+
   it("handles project without pages or credentials gracefully", async () => {
     mockPrisma.project.findUnique.mockResolvedValue({
       id: "proj-empty",

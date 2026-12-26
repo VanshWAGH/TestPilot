@@ -18,6 +18,7 @@ import {
   Code2,
   FileCode2,
   GitPullRequest,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -134,6 +135,26 @@ export function ScenariosDashboard({
     } else {
       setSelectedIds(filteredScenarios.map((s) => s.id));
     }
+  };
+
+  const [deleteError, setDeleteError] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
+  const handleDelete = async (ids: string[]) => {
+    if (!selectedProjectId || !ids.length || !window.confirm(
+      "Permanently delete " + ids.length + " scenario(s) and their generated files? GitHub files will remain."
+    )) return;
+    setIsDeleting(true);
+    setDeleteError("");
+    try {
+      const results = await Promise.allSettled(ids.map(async id => {
+        const response = await fetch("/api/scenarios/projects/" + selectedProjectId + "/scenarios/" + id, { method: "DELETE" });
+        if (!response.ok) throw new Error("Could not delete scenario " + id + " (HTTP " + response.status + ").");
+      }));
+      const failed = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+      if (failed.length) setDeleteError(failed.length + " scenario(s) could not be deleted. Refresh and retry.");
+      setSelectedIds([]);
+      await fetchScenarios();
+    } finally { setIsDeleting(false); }
   };
 
   // Inline single status change
@@ -486,10 +507,15 @@ export function ScenariosDashboard({
               <X className="w-3 h-3" />
               <span>Reject Selected</span>
             </Button>
+            <Button variant="outline" size="sm" className="h-7 gap-1.5 text-rose-600 text-xs"
+              disabled={isDeleting} onClick={() => void handleDelete(selectedIds)}>
+              <Trash2 className="w-3 h-3" /> Delete Selected
+            </Button>
           </div>
         </div>
       )}
 
+      {deleteError && <p role="alert" className="text-sm text-rose-600">{deleteError}</p>}
       {/* ─── Interactive Table ────────────────────────────────────────────── */}
         <ScenarioTable
           scenarios={filteredScenarios}
@@ -497,6 +523,7 @@ export function ScenariosDashboard({
           onToggleSelect={handleToggleSelect}
           onSelectAll={handleSelectAll}
           onStatusChange={handleStatusChange}
+          onDelete={(ids) => void handleDelete(ids)}
           onEdit={(sc) => setEditingScenario(sc)}
           onViewCode={(sc) => setPreviewScenario(sc)}
           onOpenGenerate={() => setShowGeneratorDialog(true)}
