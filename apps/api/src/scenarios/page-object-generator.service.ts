@@ -178,16 +178,20 @@ ${locatorInitializations || "    // No locators initialized"}
   }
 
   /**
-   * Navigates directly to this page's route and waits for network idle.
+   * Navigates without waiting on every external asset, then waits for the document body.
    */
   async goto() {
-    const response = await this.page.goto(this.path);
+    const response = await this.page.goto(this.path, { waitUntil: "commit" });
+    await this.page.locator("body").waitFor({ state: "attached" });
     // Report unexpected redirects before attempting page locators.
     if (response) {
       let request = response.request();
       while (request.redirectedFrom()) request = request.redirectedFrom()!;
       const expected = new URL(request.url());
       const actual = new URL(this.page.url());
+      if (/(^|\\.)google\\./i.test(actual.hostname) && actual.pathname.startsWith('/sorry/')) {
+        throw new Error('Google returned a verification page to this test runner. This is not a sign-in screen. Use an accessible staging target or a permitted runner.');
+      }
       const upgrade = expected.hostname === actual.hostname && expected.protocol === 'http:' && actual.protocol === 'https:';
       if ((expected.origin !== actual.origin && !upgrade) || actual.pathname.startsWith('/sorry/')) {
         throw new Error('Target redirected from ' + expected.host + ' to ' + actual.host + '. Check target access and runner network restrictions.');

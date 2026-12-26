@@ -1,0 +1,1 @@
+ALTER TABLE "test_runs" ADD COLUMN "github_head_sha" TEXT, ADD COLUMN "preflight_result" JSONB;

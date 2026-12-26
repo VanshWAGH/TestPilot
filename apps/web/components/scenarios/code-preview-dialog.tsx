@@ -265,6 +265,7 @@ export function CodePreviewDialog({
               </Button>
               {proposal && <div className="space-y-2">
                 <p className="text-xs">Proposed by {proposal.model}. Check the code before applying.</p>
+                <p className="text-xs text-muted-foreground">The proposal passed static checks. Export and run the workflow to verify selectors in the CI browser.</p>
                 <textarea readOnly aria-label="Proposed repaired code" className="h-52 w-full rounded-md border bg-background p-2 font-mono text-xs" value={proposal.code} />
                 <Button size="sm" disabled={repairBusy} onClick={() => void runRepair(true)}>Apply reviewed repair</Button>
                 <Button size="sm" variant="outline" onClick={() => setProposal(null)}>Discard</Button>

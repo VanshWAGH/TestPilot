@@ -68,6 +68,8 @@ describe("PageObjectGeneratorService", () => {
     expect(po.content).toContain("readonly loginButton: Locator;");
     expect(po.content).toContain("async goto()");
     expect(po.content).toContain("async expectLoaded()");
+    expect(po.content).toContain('waitUntil: "commit"');
+    expect(po.content).toContain("Google returned a verification page to this test runner");
   });
 
   it("produces valid TypeScript with 0 compilation errors", () => {
