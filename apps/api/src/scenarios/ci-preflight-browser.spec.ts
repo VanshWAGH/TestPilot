@@ -43,7 +43,14 @@ describe.runIf(process.env.TESTPILOT_BROWSER_SMOKE === "1")("CI browser prefligh
       };
       const report = async () => JSON.parse(await readFile(join(dir, "test-results/testpilot-preflight.json"), "utf8"));
       await run();
-      expect(await report()).toMatchObject({ status: "passed", suiteVersion: "test-version", commitSha: "abc123" });
+      expect(await report()).toMatchObject({
+        status: "passed", suiteVersion: "test-version", commitSha: "abc123",
+        checks: [expect.objectContaining({
+          requestedUrl: "http://127.0.0.1:" + address.port + "/",
+          finalUrl: "http://127.0.0.1:" + address.port + "/",
+          httpStatus: 200,
+        })],
+      });
       manifest.pages[0].locators = [{ method: "locator", value: "button", action: "click" }];
       await writeFile(manifestPath, JSON.stringify(manifest));
       await expect(run()).rejects.toThrow();
@@ -51,7 +58,8 @@ describe.runIf(process.env.TESTPILOT_BROWSER_SMOKE === "1")("CI browser prefligh
       manifest.pages[0].route = "/blocked";
       await writeFile(manifestPath, JSON.stringify(manifest));
       await expect(run()).rejects.toThrow();
-      expect(await report()).toMatchObject({ status: "failed", code: "TARGET_VERIFICATION" });
+      expect(await report()).toMatchObject({ status: "failed", code: "TARGET_VERIFICATION",
+        checks: [expect.objectContaining({ finalUrl: "http://127.0.0.1:" + address.port + "/sorry/index", httpStatus: 200 })] });
       manifest.pages[0].expectedOrigin = "https://stale.example";
       await writeFile(manifestPath, JSON.stringify(manifest));
       await expect(run()).rejects.toThrow();

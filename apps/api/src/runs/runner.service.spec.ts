@@ -41,6 +41,8 @@ const mockOctokit = {
   rest: {
     actions: {
       createWorkflowDispatch: vi.fn(),
+      listSelfHostedRunnersForRepo: vi.fn(),
+      createRegistrationTokenForRepo: vi.fn(),
       listWorkflowRuns: vi.fn(),
       getWorkflowRun: vi.fn(),
       listWorkflowRunArtifacts: vi.fn(),
@@ -106,7 +108,70 @@ describe("RunnerService", () => {
 
   // ─── triggerRun ─────────────────────────────────────────────────────────
 
+  describe("self-hosted runner setup", () => {
+    it("reports readiness only for an online idle runner with the required labels", async () => {
+      mockPrisma.project.findUnique.mockResolvedValue(makeProject());
+      mockOctokit.rest.actions.listSelfHostedRunnersForRepo.mockResolvedValue({
+        data: {
+          runners: [
+            { id: 1, name: "offline-target", os: "Windows", status: "offline", busy: false, labels: [{ name: "self-hosted" }, { name: "testpilot-target" }] },
+            { id: 2, name: "ready-target", os: "Windows", status: "online", busy: false, labels: [{ name: "self-hosted" }, { name: "testpilot-target" }] },
+            { id: 3, name: "wrong-label", os: "Linux", status: "online", busy: false, labels: [{ name: "self-hosted" }] },
+          ],
+        },
+      });
+
+      const result = await service.getSelfHostedRunners("proj-1");
+      expect(result.ready).toBe(true);
+      expect(result.runners.find((runner) => runner.name === "ready-target")?.targetReady).toBe(true);
+      expect(result.runners.find((runner) => runner.name === "wrong-label")?.targetReady).toBe(false);
+    });
+
+    it("reports busy when every online target runner is occupied", async () => {
+      mockPrisma.project.findUnique.mockResolvedValue(makeProject());
+      mockOctokit.rest.actions.listSelfHostedRunnersForRepo.mockResolvedValue({
+        data: { runners: [{ id: 4, name: "busy-target", os: "Windows", status: "online", busy: true, labels: [{ name: "self-hosted" }, { name: "testpilot-target" }] }] },
+      });
+
+      const result = await service.getSelfHostedRunners("proj-1");
+      expect(result).toMatchObject({ online: true, ready: false, busy: true });
+    });
+
+    it("builds a short-lived Windows setup command with the routing label", async () => {
+      mockPrisma.project.findUnique.mockResolvedValue(makeProject());
+      mockOctokit.rest.actions.createRegistrationTokenForRepo.mockResolvedValue({
+        data: { token: "temporary-registration-token", expires_at: "2026-01-01T01:00:00Z" },
+      });
+
+      const result = await service.createSelfHostedRunnerSetup("proj-1", "windows-x64");
+      expect(result.command).toContain("config.cmd");
+      expect(result.command).toContain("--labels 'testpilot-target'");
+      expect(result.command).toContain("temporary-registration-token");
+      expect(result.expiresAt).toBe("2026-01-01T01:00:00Z");
+    });
+  });
+
   describe("triggerRun", () => {
+    it("does not create a queued run when the self-hosted runner is unavailable", async () => {
+      mockPrisma.project.findUnique.mockResolvedValue(makeProject());
+      mockOctokit.rest.actions.listSelfHostedRunnersForRepo.mockResolvedValue({ data: { runners: [] } });
+
+      await expect(service.triggerRun("proj-1", { runner: "self-hosted" } as any)).rejects.toThrow(/No online target-access runner/);
+      expect(mockPrisma.testRun.create).not.toHaveBeenCalled();
+      expect(mockOctokit.rest.actions.createWorkflowDispatch).not.toHaveBeenCalled();
+    });
+
+    it("turns expired GitHub credentials into a reconnect instruction", async () => {
+      mockPrisma.project.findUnique.mockResolvedValue(makeProject());
+      mockPrisma.environment.findFirst.mockResolvedValue(null);
+      mockPrisma.testRun.create.mockResolvedValue(makeRun());
+      mockOctokit.rest.actions.createWorkflowDispatch.mockRejectedValue(Object.assign(new Error("Bad credentials - https://docs.github.com/rest"), { status: 401 }));
+      mockPrisma.testRun.update.mockResolvedValue(makeRun({ status: "cancelled" }));
+
+      await expect(service.triggerRun("proj-1", {})).rejects.toThrow(/Reconnect GitHub/);
+      expect(mockPrisma.testRun.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "cancelled" }) }));
+    });
+
     it("creates a TestRun record and dispatches workflow_dispatch", async () => {
       mockPrisma.project.findUnique.mockResolvedValue(makeProject());
       mockPrisma.environment.findFirst.mockResolvedValue({

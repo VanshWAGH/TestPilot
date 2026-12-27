@@ -34,7 +34,7 @@ async function main() {
       const page = await browser.newPage();
       for (const item of manifest.pages) {
         const target = targetUrl(base, item.route);
-        const entry = { file: item.file, browser: engine, route: target.pathname, issues: [], warnings: [] };
+        const entry = { file: item.file, browser: engine, route: target.pathname, requestedUrl: target.href, finalUrl: null, httpStatus: null, issues: [], warnings: [] };
         if (item.expectedOrigin && item.expectedOrigin !== base.origin) {
           entry.issues.push("Crawled page belongs to " + item.expectedOrigin + ", but configured target is " + base.origin + ".");
           result.checks.push(entry);
@@ -47,6 +47,7 @@ async function main() {
           response = await page.goto(target.href, { waitUntil: "commit", timeout: 30000 });
           await page.locator("body").waitFor({ state: "attached", timeout: 15000 });
         } catch {
+          entry.finalUrl = page.url() || null;
           entry.issues.push("Target could not be reached.");
           fail("TARGET_UNREACHABLE", process.env.TESTPILOT_RUNNER === "self-hosted"
             ? "The selected self-hosted runner could not reach the target. Confirm its machine is online, uses the network where local Playwright can open this URL, and has no firewall or proxy blocking it."
@@ -54,6 +55,8 @@ async function main() {
           continue;
         }
         const final = new URL(page.url());
+        entry.finalUrl = final.href;
+        entry.httpStatus = response?.status() ?? null;
         const title = await page.title().catch(() => "");
         const domReady = await page.waitForLoadState("domcontentloaded", { timeout: 8000 })
           .then(() => true, () => false);

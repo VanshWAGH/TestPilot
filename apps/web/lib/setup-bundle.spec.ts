@@ -13,15 +13,16 @@ describe("setup bundle", () => {
     expect(manifest.devDependencies["@playwright/test"]).toBeTruthy();
     const workflow = result.files.find(f => f.path === ".github/workflows/regression.yml")!.content;
     expect(workflow).toContain("${{ inputs.run_id }}");
-    expect(workflow).toContain('${args[@]}');
+    expect(workflow).toContain("node scripts/run-tests.cjs");
     expect(workflow).toContain("run-name: TestPilot ${{ inputs.run_id }}");
     expect(workflow).toContain("name: test-results-json-${{ inputs.run_id }}");
     expect(workflow).toContain("name: playwright-report-${{ inputs.run_id }}");
     expect(workflow).toContain("path: playwright-report/results.json");
     expect(result.files.find(f => f.path === "scripts/validate-setup.cjs")?.content).toContain("--run-browser");
+    expect(result.files.find(f => f.path === "scripts/check-browser.cjs")?.content).toContain('args.push("--project=" + browser)');
     expect(workflow).toContain("node scripts/preflight.cjs");
     expect(workflow).toContain("testpilot-preflight-${{ inputs.run_id }}");
-    expect(workflow).toContain("--trace retain-on-failure");
+    expect(result.files.find(f => f.path === "scripts/run-tests.cjs")?.content).toContain('"--trace", "retain-on-failure"');
     expect(result.files.find(f => f.path === "scripts/preflight.cjs")?.content).toContain("TARGET_VERIFICATION");
   });
   it("exports the exact suite version and browser checks", () => {
@@ -76,6 +77,7 @@ describe("setup bundle", () => {
     expect(result.issues).toEqual([]);
     expect(result.files.find(f => f.path === "playwright.config.ts")?.content).toContain('"https://example.com"');
     expect(result.files.find(f => f.path === ".github/workflows/regression.yml")?.content).toContain("default: firefox");
-    expect(buildSetupBundle(bundle, { browser: "chromium" }).issues).toContain("The selected browser is missing from the generated Playwright configuration.");
+    expect(buildSetupBundle(bundle, { browser: "chromium" }).issues[0]).toContain("missing browser project(s): chromium");
+    expect(buildSetupBundle(bundle, { browser: "all" }).issues[0]).toContain("missing browser project(s): chromium, webkit");
   });
 });
