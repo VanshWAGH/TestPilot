@@ -58,6 +58,23 @@ export class RunnerController {
     );
   }
 
+  @Get("projects/:projectId/runners/self-hosted")
+  @ApiOperation({ summary: "Check self-hosted runner readiness for the connected test repository" })
+  async listSelfHostedRunners(@Param("projectId", ParseUUIDPipe) projectId: string, @Req() req?: any) {
+    return this.runnerService.getSelfHostedRunners(projectId, req?.auth?.githubAccessToken);
+  }
+
+  @Post("projects/:projectId/runners/self-hosted/setup")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Create a short-lived command to register a target-access runner" })
+  async createSelfHostedRunnerSetup(
+    @Param("projectId", ParseUUIDPipe) projectId: string,
+    @Body() body: { platform?: string },
+    @Req() req?: any,
+  ) {
+    return this.runnerService.createSelfHostedRunnerSetup(projectId, body?.platform || "windows-x64", req?.auth?.githubAccessToken);
+  }
+
   /**
    * GET /projects/:projectId/runs
    * List all test runs for a project with optional filters.

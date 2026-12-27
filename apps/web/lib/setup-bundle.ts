@@ -107,6 +107,19 @@ if (process.env.RUNNER !== "self-hosted") args.push("--with-deps");
 const result = spawnSync(process.execPath, args, { stdio: "inherit", env: process.env });
 process.exit(result.status ?? 1);
 `);
+  add("scripts/check-browser.cjs", `const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const cli = path.join(path.dirname(require.resolve("@playwright/test/package.json")), "cli.js");
+const browser = process.env.BROWSER || "chromium";
+if (!["chromium", "firefox", "webkit", "all"].includes(browser)) throw new Error("Unsupported browser: " + browser);
+const args = [cli, "test", "--list"];
+if (browser !== "all") args.push("--project=" + browser);
+const result = spawnSync(process.execPath, args, { stdio: "inherit", env: process.env });
+if (result.status !== 0) {
+  console.error("\\nThe selected browser project '" + browser + "' is not available in playwright.config.ts. Export a suite whose Playwright projects include this browser, then update the test repository workflow.");
+  process.exit(result.status || 1);
+}
+`);
   add("scripts/run-tests.cjs", `const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const cli = path.join(path.dirname(require.resolve("@playwright/test/package.json")), "cli.js");
@@ -163,6 +176,10 @@ jobs:
           BROWSER: \${{ inputs.browser }}
           RUNNER: \${{ inputs.runner }}
         run: node scripts/install-browsers.cjs
+      - name: Verify selected browser project
+        env:
+          BROWSER: \${{ inputs.browser }}
+        run: node scripts/check-browser.cjs
       - name: Validate target and locators in CI
         env:
           BROWSER: \${{ inputs.browser }}
@@ -201,8 +218,10 @@ jobs:
             test-results/
           if-no-files-found: warn
 `);
-  if (options.browser && options.browser !== "all" && bundle.config?.content && !new RegExp("name:\\s*['\\x22]" + options.browser + "['\\x22]").test(bundle.config.content)) {
-    issues.push("The selected browser is missing from the generated Playwright configuration.");
+  if (options.browser && bundle.config?.content) {
+    const requiredBrowsers = options.browser === "all" ? ["chromium", "firefox", "webkit"] : [options.browser];
+    const missingBrowsers = requiredBrowsers.filter(browser => !new RegExp("name:\\s*['\\x22]" + browser + "['\\x22]").test(bundle.config!.content!));
+    if (missingBrowsers.length) issues.push("The Playwright configuration is missing browser project(s): " + missingBrowsers.join(", ") + ". Regenerate the configuration with these browsers enabled.");
   }
   if (options.browser) {
     const workflow = files.find(f => f.path === ".github/workflows/regression.yml");

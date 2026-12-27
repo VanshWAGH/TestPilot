@@ -28,6 +28,16 @@ export interface TriggerRunResult {
   message: string;
 }
 
+export interface SelfHostedRunnerSummary {
+  id: number;
+  name: string;
+  os: string;
+  status: string;
+  busy: boolean;
+  labels: string[];
+  targetReady: boolean;
+}
+
 // ─── Polling config ───────────────────────────────────────────────────────────
 
 const POLL_INTERVAL_MS = 15_000;   // 15 seconds between polls
@@ -63,11 +73,125 @@ export class RunnerService {
 
     if (!token) {
       throw new BadRequestException(
-        "GitHub authentication is required to dispatch workflows. Sign out and sign back in with GitHub, or set GITHUB_TOKEN on the API server.",
+        "GitHub is not connected for this session. Reconnect GitHub, then try again.",
       );
     }
 
     return new Octokit({ auth: token });
+  }
+
+  private isInvalidGitHubCredentials(error: any): boolean {
+    return error?.status === 401 || /bad credentials|token (is )?(invalid|expired|revoked)/i.test(String(error?.message || ""));
+  }
+
+  private invalidGitHubCredentialsMessage(): string {
+    return "Your GitHub connection is no longer valid or its access was revoked. Reconnect GitHub, then try again.";
+  }
+
+  private async getProjectRepository(projectId: string) {
+    const project = await this.prisma.project.findUnique({ where: { id: projectId } });
+    if (!project) throw new NotFoundException(`Project ${projectId} not found`);
+    if (!project.githubTestRepo) {
+      throw new BadRequestException("Connect a test repository in Settings → GitHub before setting up a runner.");
+    }
+    const parts = project.githubTestRepo.split("/");
+    if (parts.length !== 2 || parts.some((part) => !/^[A-Za-z0-9_.-]+$/.test(part))) {
+      throw new BadRequestException(`Invalid test repository "${project.githubTestRepo}". Expected owner/repository.`);
+    }
+    return { owner: parts[0], repo: parts[1], fullName: project.githubTestRepo };
+  }
+
+  /** Check the exact runner labels and online state required by the exported workflow. */
+  async getSelfHostedRunners(projectId: string, userGitHubToken?: string) {
+    const repository = await this.getProjectRepository(projectId);
+    try {
+      const { data } = await this.getOctokit(userGitHubToken).rest.actions.listSelfHostedRunnersForRepo(repository);
+      const runners: SelfHostedRunnerSummary[] = data.runners.map((runner) => {
+        const labels = runner.labels.map((label) => label.name);
+        return {
+          id: runner.id,
+          name: runner.name,
+          os: runner.os,
+          status: runner.status,
+          busy: runner.busy,
+          labels,
+          targetReady: runner.status === "online" && labels.includes("self-hosted") && labels.includes("testpilot-target"),
+        };
+      });
+      const ready = runners.some((runner) => runner.targetReady && !runner.busy);
+      return {
+        repository: repository.fullName,
+        runners,
+        online: runners.some((runner) => runner.targetReady),
+        ready,
+        busy: !ready && runners.some((runner) => runner.targetReady && runner.busy),
+        requiredLabels: ["self-hosted", "testpilot-target"],
+      };
+    } catch (error: any) {
+      if (this.isInvalidGitHubCredentials(error)) {
+        throw new BadRequestException(this.invalidGitHubCredentialsMessage());
+      }
+      if (error?.status === 403 || error?.status === 404) {
+        throw new BadRequestException("GitHub could not list runners for this repository. Sign in as a repository admin (or ask an admin to set up the runner), then refresh.");
+      }
+      throw new BadRequestException(`Could not check GitHub runners: ${error?.message || "Unknown GitHub error"}`);
+    }
+  }
+
+  /** Returns a short-lived runner registration command; the token is never stored by TestPilot. */
+  async createSelfHostedRunnerSetup(projectId: string, platform: string, userGitHubToken?: string) {
+    if (!["windows-x64", "linux-x64", "macos-x64", "macos-arm64"].includes(platform)) {
+      throw new BadRequestException("Choose Windows x64, Linux x64, macOS x64, or macOS Apple silicon.");
+    }
+    const repository = await this.getProjectRepository(projectId);
+    const assetPlatform = ({
+      "windows-x64": "win-x64",
+      "linux-x64": "linux-x64",
+      "macos-x64": "osx-x64",
+      "macos-arm64": "osx-arm64",
+    } as Record<string, string>)[platform];
+    try {
+      const { data } = await this.getOctokit(userGitHubToken).rest.actions.createRegistrationTokenForRepo(repository);
+      const token = data.token;
+      const safeRepoUrl = `https://github.com/${repository.owner}/${repository.repo}`;
+      const runnerSuffix = Date.now().toString(36);
+      const safeRunnerName = `testpilot-${platform.replace(/[^a-z0-9-]/gi, "-")}-${runnerSuffix}`;
+      const command = platform.startsWith("windows-")
+        ? [
+            "$ErrorActionPreference = 'Stop'",
+            "$release = Invoke-RestMethod 'https://api.github.com/repos/actions/runner/releases/latest'",
+            "$asset = $release.assets | Where-Object { $_.name -match '^actions-runner-win-x64-.*\\.zip$' } | Select-Object -First 1",
+            "if (-not $asset) { throw 'Could not find the latest Windows x64 GitHub Actions runner.' }",
+            `$dir = Join-Path $env:USERPROFILE '.testpilot-runner-${runnerSuffix}'`,
+            "New-Item -ItemType Directory -Force -Path $dir | Out-Null",
+            "$zip = Join-Path $dir 'runner.zip'",
+            "Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip",
+            "Expand-Archive -Path $zip -DestinationPath $dir -Force",
+            "Remove-Item $zip",
+            "Set-Location $dir",
+            `& .\\config.cmd --unattended --url '${safeRepoUrl}' --token '${token}' --name '${safeRunnerName}' --labels 'testpilot-target' --work '_work'`,
+            "if ($LASTEXITCODE -ne 0) { throw 'Runner registration failed. Keep this window open and retry setup in TestPilot.' }",
+            "Write-Host 'Runner registered. Keep this PowerShell window open while TestPilot runs tests.' -ForegroundColor Green",
+            "& .\\run.cmd",
+          ].join("`n")
+        : [
+            "set -eu",
+            `mkdir -p "$HOME/.testpilot-runner-${runnerSuffix}" && cd "$HOME/.testpilot-runner-${runnerSuffix}"`,
+            `asset=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s);const n=r.assets.find(a=>a.name.match(/^actions-runner-${assetPlatform}-.*\\.tar.gz$/));if(!n)process.exit(2);console.log(n.browser_download_url)})")`,
+            "curl -fsSL \"$asset\" | tar xz",
+            `./config.sh --unattended --url '${safeRepoUrl}' --token '${token}' --name '${safeRunnerName}' --labels 'testpilot-target' --work '_work'`,
+            "./run.sh",
+          ].join("\n");
+      return { repository: repository.fullName, platform, command, expiresAt: data.expires_at, requiredLabels: ["self-hosted", "testpilot-target"] };
+    } catch (error: any) {
+      if (this.isInvalidGitHubCredentials(error)) {
+        throw new BadRequestException(this.invalidGitHubCredentialsMessage());
+      }
+      if (error?.status === 403 || error?.status === 404) {
+        throw new BadRequestException("GitHub did not allow runner setup. Your signed-in account needs admin access to this test repository. Ask a repository admin to set up the runner.");
+      }
+      throw new BadRequestException(`Could not prepare runner setup: ${error?.message || "Unknown GitHub error"}`);
+    }
   }
 
   // ─── Task 3.2a — Trigger a test run ──────────────────────────────────────
@@ -99,6 +223,16 @@ export class RunnerService {
       );
     }
     const [owner, repo] = repoParts;
+    // Enforce readiness server-side as well as in the UI, so API callers cannot
+    // create runs that GitHub will leave queued indefinitely without a runner.
+    if (dto.runner === "self-hosted") {
+      const readiness = await this.getSelfHostedRunners(projectId, userGitHubToken);
+      if (!readiness.ready) {
+        throw new BadRequestException(readiness.busy
+          ? "The target-access runner is online but busy. Wait for it to become idle, then dispatch again."
+          : "No online target-access runner is registered for this repository. Set up a runner with the testpilot-target label, keep it running, then dispatch again.");
+      }
+    }
     const ref = dto.branch || project.githubBranch || "main";
 
     // 2. Resolve environment
@@ -196,7 +330,9 @@ export class RunnerService {
       const message = String(err?.message || "Unknown GitHub Actions error.");
       const staleRunnerInput = err?.status === 422 &&
         /unexpected inputs provided/i.test(message) && /runner/i.test(message);
-      throw new BadRequestException(staleRunnerInput
+      throw new BadRequestException(this.isInvalidGitHubCredentials(err)
+        ? this.invalidGitHubCredentialsMessage()
+        : staleRunnerInput
         ? "Your test repository's regression.yml is outdated and does not declare the runner input. Re-export the setup bundle from TestPilot, update .github/workflows/regression.yml in the test repository, and dispatch again. You can select GitHub-hosted until that workflow is updated."
         : `Failed to dispatch GitHub Actions workflow: ${message}`);
     }
